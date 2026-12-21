@@ -189,10 +189,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       c.id === playerAttack.updatedDefender.id ? playerAttack.updatedDefender : c
     );
 
-    if (skill.heal && skill.heal > 0) {
+    const healAmount = skill.heal ?? 0;
+    if (healAmount > 0) {
       nextPlayerTeam = nextPlayerTeam.map((c) =>
         c.id === playerAttack.updatedAttacker.id
-          ? { ...c, currentHp: Math.min(c.maxHp, c.currentHp + skill.heal) }
+          ? { ...c, currentHp: Math.min(c.maxHp, c.currentHp + healAmount) }
           : c
       );
       roundLogs.push(`${playerAttack.updatedAttacker.name} recuperou ${skill.heal} HP.`);
@@ -495,3 +496,4 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 };
 
 export default BattleArena;
+

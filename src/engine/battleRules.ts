@@ -225,3 +225,41 @@ export function processTurnEnd(team: CharacterCard[]): { updatedTeam: CharacterC
 }
 
 
+
+
+export function equipItemToCharacter(
+  team: CharacterCard[],
+  inventory: BoardItem[],
+  characterId: string,
+  itemId: string
+): { updatedTeam: CharacterCard[]; updatedInventory: BoardItem[]; message: string } {
+  const item = inventory.find((i) => i.id === itemId);
+  if (!item) {
+    return { updatedTeam: team, updatedInventory: inventory, message: 'Item não encontrado no inventário.' };
+  }
+
+  const target = team.find((c) => c.id === characterId && c.currentHp > 0);
+  if (!target) {
+    return { updatedTeam: team, updatedInventory: inventory, message: 'Selecione um personagem vivo para equipar.' };
+  }
+
+  const updatedTeam = team.map((c) => {
+    if (c.id !== characterId) return c;
+    const bonusControl = item.slotType === 'talisman' ? 2 : 0;
+    const bonusCe = item.slotType === 'consumable' ? 25 : 0;
+    const bonusDefense = item.slotType === 'relic' ? 4 : 0;
+    return {
+      ...c,
+      control: c.control + bonusControl,
+      defense: c.defense + bonusDefense,
+      currentCe: Math.min(c.maxCe, c.currentCe + bonusCe),
+      equippedItems: [...c.equippedItems, item],
+    };
+  });
+
+  return {
+    updatedTeam,
+    updatedInventory: inventory.filter((i) => i.id !== itemId),
+    message: `${target.name} equipou ${item.name} (${item.effectSummary}).`,
+  };
+}
