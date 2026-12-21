@@ -1,4 +1,4 @@
-﻿import type { CharacterCard } from '../types/jjk';
+import type { CharacterCard } from '../types/jjk';
 
 export const INITIAL_ROSTER: CharacterCard[] = [
   {

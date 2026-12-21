@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import type { PlayerProfile } from '../types/jjk';
 import { INITIAL_ROSTER } from '../data/roster';
 import './PlayerRegistration.css';
@@ -21,7 +21,7 @@ function readSavedProfile(): PlayerProfile | null {
 export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
   const [username, setUsername] = useState(() => readSavedProfile()?.username ?? '');
   const [selectedCards, setSelectedCards] = useState<string[]>(() => readSavedProfile()?.selectedTeamIds ?? []);
-  const [storedProfile, setStoredProfile] = useState<PlayerProfile | null>(() => readSavedProfile());
+  const [storedProfile] = useState<PlayerProfile | null>(() => readSavedProfile());
 
   /* Perfil inicial lido via lazy useState. */
 

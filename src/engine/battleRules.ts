@@ -91,7 +91,7 @@ export function executeAttack(
   }
 
   const afterDefense = Math.max(5, baseDamage - Math.round(currentDefender.defense * 0.4));
-  let mitigatedDamage = 0;
+  let mitigatedDamage: number;
   let absorbedByCe = 0;
 
   if (currentDefender.usesCeMitigation && currentDefender.currentCe > 0) {

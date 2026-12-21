@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+﻿import React, { useState } from 'react';
 import type { PlayerProfile, CharacterCard, BattleMode } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { modeSlotCap } from './engine/battleRules';
