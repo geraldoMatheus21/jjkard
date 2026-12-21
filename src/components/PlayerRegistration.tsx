@@ -1,116 +1,221 @@
-import React, { useState } from 'react';
-import type { PlayerProfile } from '../types/jjk';
+﻿import React, { useState } from 'react';
+import type { CharacterCard, PlayerProfile } from '../types/jjk';
 import { INITIAL_ROSTER } from '../data/roster';
 import './PlayerRegistration.css';
 
 interface PlayerRegistrationProps {
+  roster?: CharacterCard[];
+  initialProfile?: PlayerProfile | null;
   onProfileReady: (profile: PlayerProfile) => void;
 }
 
-const STORAGE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
+const PROFILES_LIST_KEY = 'JJK_CARD_RPG_PROFILES_LIST';
+const ACTIVE_PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
 
-function readSavedProfile(): PlayerProfile | null {
+function loadSavedProfiles(): PlayerProfile[] {
   try {
-    const raw = localStorage.getItem('JJK_CARD_RPG_PLAYER_PROFILE');
-    return raw ? (JSON.parse(raw) as PlayerProfile) : null;
+    const rawList = localStorage.getItem(PROFILES_LIST_KEY);
+    if (rawList) {
+      const parsed = JSON.parse(rawList);
+      if (Array.isArray(parsed)) return parsed as PlayerProfile[];
+    }
+    const singleRaw = localStorage.getItem(ACTIVE_PROFILE_KEY);
+    if (singleRaw) {
+      const single = JSON.parse(singleRaw) as PlayerProfile;
+      return single?.id ? [single] : [];
+    }
   } catch {
-    return null;
+    return [];
   }
+  return [];
 }
 
-export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
-  const [username, setUsername] = useState(() => readSavedProfile()?.username ?? '');
-  const [selectedCards, setSelectedCards] = useState<string[]>(() => readSavedProfile()?.selectedTeamIds ?? []);
-  const [storedProfile] = useState<PlayerProfile | null>(() => readSavedProfile());
+function saveProfilesList(profiles: PlayerProfile[], active: PlayerProfile) {
+  localStorage.setItem(PROFILES_LIST_KEY, JSON.stringify(profiles));
+  localStorage.setItem(ACTIVE_PROFILE_KEY, JSON.stringify(active));
+}
 
-  /* Perfil inicial lido via lazy useState. */
+export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
+  roster = INITIAL_ROSTER,
+  initialProfile = null,
+  onProfileReady,
+}) => {
+  const [savedProfiles, setSavedProfiles] = useState<PlayerProfile[]>(() => loadSavedProfiles());
+  const [mode, setMode] = useState<'login' | 'create'>(() =>
+    loadSavedProfiles().length > 0 && !initialProfile ? 'login' : 'create'
+  );
 
-  const handleToggleCard = (cardId: string) => {
-    if (selectedCards.includes(cardId)) {
-      setSelectedCards(selectedCards.filter(id => id !== cardId));
-    } else {
-      if (selectedCards.length >= 2) {
-        alert('Selecione no máximo 2 feiticeiros/maldições para compor sua dupla (suporta modos 1v1 e 2v2).');
-        return;
-      }
-      setSelectedCards([...selectedCards, cardId]);
+  const [username, setUsername] = useState(() => initialProfile?.username ?? '');
+  const [selectedIds, setSelectedIds] = useState<string[]>(
+    () => initialProfile?.selectedTeamIds ?? roster.slice(0, 3).map((c) => c.id)
+  );
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const toggleCharacter = (id: string) => {
+    setSelectedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= 5) return prev;
+      return [...prev, id];
+    });
+  };
+
+  const handleQuickLogin = (profile: PlayerProfile) => {
+    saveProfilesList(savedProfiles, profile);
+    onProfileReady(profile);
+  };
+
+  const handleDeleteProfile = (id: string) => {
+    const filtered = savedProfiles.filter((p) => p.id !== id);
+    setSavedProfiles(filtered);
+    localStorage.setItem(PROFILES_LIST_KEY, JSON.stringify(filtered));
+    if (filtered.length === 0) {
+      localStorage.removeItem(ACTIVE_PROFILE_KEY);
+      setMode('create');
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!username.trim()) {
-      alert('Por favor, informe seu nome de Feiticeiro.');
-      return;
-    }
-    if (selectedCards.length === 0) {
-      alert('Selecione ao menos 1 combatente para iniciar sua jornada.');
+    const trimmed = username.trim();
+    if (trimmed.length < 2) {
+      setErrorMsg('Informe um nome de feiticeiro com pelo menos 2 letras.');
       return;
     }
 
-    const newProfile: PlayerProfile = {
-      id: storedProfile?.id || `usr_${Date.now()}`,
-      username: username.trim(),
-      victories: storedProfile?.victories || 0,
-      defeats: storedProfile?.defeats || 0,
-      selectedTeamIds: selectedCards
-    };
+    const existing = savedProfiles.find(
+      (p) => p.username.toLowerCase() === trimmed.toLowerCase()
+    );
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newProfile));
-    onProfileReady(newProfile);
+    const profile: PlayerProfile = existing
+      ? {
+          ...existing,
+          username: trimmed,
+          selectedTeamIds: selectedIds.length > 0 ? selectedIds : existing.selectedTeamIds,
+        }
+      : {
+          id: `sorcerer-${Date.now()}`,
+          username: trimmed,
+          createdAt: new Date().toISOString(),
+          selectedTeamIds: selectedIds.length > 0 ? selectedIds : [roster[0].id],
+          victories: 0,
+          defeats: 0,
+        };
+
+    const nextList = existing
+      ? savedProfiles.map((p) => (p.id === existing.id ? profile : p))
+      : [profile, ...savedProfiles];
+
+    setSavedProfiles(nextList);
+    saveProfilesList(nextList, profile);
+    setErrorMsg('');
+    onProfileReady(profile);
   };
 
   return (
-    <div className="player-reg-card">
-      <h2 className="player-reg-title">Registro de Feiticeiro Jujutsu</h2>
-      <p className="player-reg-description">
-        Configure sua identidade de feiticeiro e monte sua dupla base. Seus dados e histórico são persistidos localmente.
-      </p>
-
-      {storedProfile && (
-        <div className="player-reg-profile-badge">
-          <strong>Perfil Encontrado:</strong> {storedProfile.username} | Vitórias: <span className="badge-val-win">{storedProfile.victories}</span> | Derrotas: <span className="badge-val-loss">{storedProfile.defeats}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit}>
-        <div className="player-reg-field-group">
-          <label className="player-reg-label">Nome do Jogador / Feiticeiro:</label>
-          <input
-            type="text"
-            className="player-reg-input"
-            value={username}
-            onChange={e => setUsername(e.target.value)}
-            placeholder="Ex: Suguru Geto"
-          />
+    <section className="auth-root">
+      <header className="auth-header">
+        <div>
+          <h2>Portal da Escola Técnica Jujutsu</h2>
+          <p className="auth-subtitle">
+            Entre com um feiticeiro salvo ou registre uma nova ficha para acessar o Lobby.
+          </p>
         </div>
 
-        <div className="player-reg-field-group">
-          <label className="player-reg-label">
-            Selecione até 2 combatentes iniciais ({selectedCards.length}/2):
-          </label>
-          <div className="player-reg-roster-grid">
-            {INITIAL_ROSTER.map(card => {
-              const isSelected = selectedCards.includes(card.id);
-              return (
-                <div
-                  key={card.id}
-                  onClick={() => handleToggleCard(card.id)}
-                  className={`player-reg-roster-card ${isSelected ? 'is-selected' : ''}`}
+        <div className="auth-mode-switch">
+          <button
+            type="button"
+            className={`auth-tab-btn ${mode === 'login' ? 'is-active' : ''}`}
+            disabled={savedProfiles.length === 0}
+            onClick={() => setMode('login')}
+          >
+            Entrar ({savedProfiles.length})
+          </button>
+          <button
+            type="button"
+            className={`auth-tab-btn ${mode === 'create' ? 'is-active' : ''}`}
+            onClick={() => setMode('create')}
+          >
+            {initialProfile ? 'Editar Ficha' : 'Novo Feiticeiro'}
+          </button>
+        </div>
+      </header>
+
+      {mode === 'login' && savedProfiles.length > 0 ? (
+        <div className="auth-profiles-grid">
+          {savedProfiles.map((p) => (
+            <div key={p.id} className="auth-profile-card">
+              <div>
+                <strong>{p.username}</strong>
+                <p className="auth-profile-meta">
+                  {p.victories}V / {p.defeats}D · {p.selectedTeamIds.length} carta(s) no deck
+                </p>
+              </div>
+              <div className="auth-profile-actions">
+                <button
+                  type="button"
+                  className="auth-primary-btn"
+                  onClick={() => handleQuickLogin(p)}
                 >
-                  <div className="player-reg-card-name">{card.name}</div>
-                  <div className="player-reg-card-detail">Grau: {card.grade}</div>
-                  <div className="player-reg-card-detail">HP: {card.maxHp} | CE: {card.maxCe}</div>
-                </div>
-              );
-            })}
-          </div>
+                  Entrar no Lobby
+                </button>
+                <button
+                  type="button"
+                  className="auth-danger-btn"
+                  onClick={() => handleDeleteProfile(p.id)}
+                >
+                  Excluir
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
+      ) : (
+        <form className="auth-form" onSubmit={handleSubmit}>
+          <label className="auth-label">
+            Nome do Feiticeiro
+            <input
+              type="text"
+              className="auth-input"
+              placeholder="Ex.: Bené Tk, Megumi, Nanami..."
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </label>
 
-        <button type="submit" className="player-reg-submit-btn">
-          Confirmar e Entrar na Cortina de Batalha
-        </button>
-      </form>
-    </div>
+          <div className="auth-team-picker">
+            <span className="auth-label">
+              Equipe inicial (até 5 cartas para o modo 5v5 · selecionadas: {selectedIds.length}/5)
+            </span>
+            <div className="auth-cards-grid">
+              {roster.map((card) => {
+                const active = selectedIds.includes(card.id);
+                return (
+                  <button
+                    key={card.id}
+                    type="button"
+                    className={`auth-card-pill ${active ? 'is-selected' : ''}`}
+                    onClick={() => toggleCharacter(card.id)}
+                  >
+                    <strong>{card.name}</strong>
+                    <small>
+                      Grau {card.grade} · {card.usesCeMitigation ? `EA ${card.maxCe}` : `Def. Esp. ${card.specialDefense}`}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {errorMsg && <p className="auth-error">{errorMsg}</p>}
+
+          <button type="submit" className="auth-primary-btn">
+            Salvar e Ir para o Lobby
+          </button>
+        </form>
+      )}
+    </section>
   );
 };
+
+export default PlayerRegistration;
+
