@@ -18,6 +18,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'punch', name: 'Soco Imbuído de CE', ceCost: 10, damage: 32, isKokusenEligible: true, description: 'Golpe físico com impacto amaldiçoado divergente.' },
@@ -41,6 +42,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'divine-dog-totality', name: 'Cão Divino: Totalidade', ceCost: 24, damage: 40, isKokusenEligible: false, description: 'Invocação única das Dez Sombras com foco perfurante.' },
@@ -64,6 +66,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'kanzashi', name: 'Grampo (Kanzashi)', ceCost: 20, damage: 40, isKokusenEligible: true, description: 'Detona pregos amaldiçoados cravados no alvo.' },
@@ -87,6 +90,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'blue', name: 'Mugenzanso: Azul', ceCost: 40, damage: 70, isKokusenEligible: false, description: 'Cria um vórtice gravitacional implosivo.' },
@@ -110,6 +114,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'boogie-woogie', name: 'Boogie Woogie Smash', ceCost: 25, damage: 42, isKokusenEligible: true, description: 'Palma de desorientação seguida de golpe demolidor.' }
@@ -132,6 +137,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'ratio-technique', name: 'Técnica de Proporção (7:3)', ceCost: 20, damage: 50, isKokusenEligible: true, description: 'Cria forçadamente uma linha de fraqueza crítica.' }
@@ -154,6 +160,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'solo-forbidden', name: 'Ritual Solo Proibido', ceCost: 40, damage: 0, heal: 25, isKokusenEligible: false, description: 'Dança e cântico de amplificação de 5 turnos. Apenas em 2v2.' }
@@ -176,6 +183,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'revolver-shot', name: 'Disparo de Revólver', ceCost: 12, damage: 30, isKokusenEligible: false, description: 'Tiro preciso com munição imbuída de CE.' },
@@ -199,6 +207,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'simple-domain-iaido', name: 'Domínio Simples: Batoujutsu', ceCost: 22, damage: 36, isKokusenEligible: false, description: 'Corte rápido dentro do perímetro defensivo.' }
@@ -221,6 +230,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'piercing-blood-kamo', name: 'Perfuração de Sangue (Kamo)', ceCost: 28, damage: 48, isKokusenEligible: false, description: 'Feixe pressurizado de manipulação sanguínea.' }
@@ -243,6 +253,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'puppet-barrage', name: 'Salva de Marionetes', ceCost: 30, damage: 52, isKokusenEligible: false, description: 'Rajada de energia acumulada à longa distância.' }
@@ -265,6 +276,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'bird-strike', name: 'Golpe do Corvo', ceCost: 38, damage: 78, isKokusenEligible: false, description: 'Sacrifício suicida de corvo com impacto devastador.' }
@@ -287,6 +299,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'miracle-slash', name: 'Corte de Espada Oculta', ceCost: 18, damage: 34, isKokusenEligible: false, description: 'Ataque oportunista apoiado em reservas de sorte.' }
@@ -309,6 +322,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'blood-manipulation', name: 'Manipulação de Sangue: Piercing Blood', ceCost: 35, damage: 60, isKokusenEligible: true, description: 'Disparo de alta pressão de sangue condensado.' }
@@ -331,6 +345,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'decay', name: 'Degeneração (Decay)', ceCost: 25, damage: 35, isKokusenEligible: false, description: 'Corrói a carne inimiga através de sangue corrosivo.' }
@@ -353,6 +368,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'blood-spray', name: 'Borrifada Corrosiva', ceCost: 20, damage: 30, isKokusenEligible: false, description: 'Vômito amaldiçoado cáustico de alcance rápido.' }
@@ -375,6 +391,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'disaster-plant', name: 'Plantas Amaldiçoadas', ceCost: 30, damage: 45, isKokusenEligible: false, description: 'Raízes vorazes que drenam energia e machucam.' }
@@ -397,6 +414,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'ember-insects', name: 'Insetos de Brasa', ceCost: 32, damage: 58, isKokusenEligible: false, description: 'Explosão térmica de alta velocidade.' }
@@ -419,6 +437,7 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'idle-transfiguration', name: 'Transfiguração Ociosa', ceCost: 35, damage: 55, isKokusenEligible: true, description: 'Deforma a alma e despedaça o recipiente carnal.' }
@@ -441,10 +460,12 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     utahimeChantTurns: 0,
     isChantingUtahime: false,
     chosoBloodRageBonus: 0,
+    equippedItems: [],
     statusEffects: [],
     skills: [
       { id: 'curse-vortex', name: 'Vórtice de Maldições', ceCost: 45, damage: 72, isKokusenEligible: false, description: 'Concentra espíritos amaldiçoados em descarga única.' }
     ]
   }
 ];
+
 

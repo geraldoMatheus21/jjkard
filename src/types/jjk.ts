@@ -43,6 +43,7 @@ export interface CharacterCard {
   utahimeChantTurns: number;
   isChantingUtahime: boolean;
   chosoBloodRageBonus: number;
+  equippedItems: BoardItem[];
   statusEffects: string[];
 }
 
@@ -53,3 +54,4 @@ export interface PlayerProfile {
   defeats: number;
   selectedTeamIds: string[];
 }
+
