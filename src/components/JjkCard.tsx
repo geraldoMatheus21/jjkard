@@ -16,6 +16,7 @@ export interface JjkCardProps {
   artSubtitle?: string;
   selected?: boolean;
   disabled?: boolean;
+  inZone?: boolean;
   onClick?: () => void;
 }
 
@@ -34,11 +35,12 @@ export const JjkCard: React.FC<JjkCardProps> = ({
   artSubtitle,
   selected = false,
   disabled = false,
+  inZone = false,
   onClick,
 }) => {
   return (
     <article
-      className={`jjk-tcg-card ${selected ? 'is-selected' : ''} ${disabled ? 'is-disabled' : ''}`}
+      className={`jjk-tcg-card ${selected ? 'is-selected' : ''} ${disabled ? 'is-disabled' : ''} ${inZone ? 'is-kokusen-zone' : ''}`}
       style={{ '--card-accent': accentColor } as React.CSSProperties}
       onClick={disabled ? undefined : onClick}
       role={onClick ? 'button' : undefined}
