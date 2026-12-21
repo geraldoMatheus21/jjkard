@@ -1,0 +1,57 @@
+.hex-arena-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: #0b1220;
+  border: 1px solid #334155;
+  color: #f8fafc;
+}
+
+.hex-arena-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hex-arena-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.hex-arena-header select,
+.hex-arena-header button,
+.hex-alliances-bar button {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #475569;
+  background: #1e293b;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+.hex-svg-wrap {
+  border-radius: 10px;
+  background: #020617;
+  border: 1px solid #1e293b;
+  padding: 8px;
+}
+
+.hex-alliances-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.hex-arena-panel ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #cbd5e1;
+}

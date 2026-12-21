@@ -376,23 +376,37 @@ export function App() {
         {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
         {effectiveTab === 'arena' && matchTeams && (
-          <BattleArena
-            key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${matchSessionId}`}
-            battleMode={battleMode}
-            playerInitialTeam={matchTeams.player}
-            enemyInitialTeam={matchTeams.enemy}
-            onBattleEnd={handleBattleEnd}
-            onExitArena={handleExitArena}
-            roomId={activeRoom?.id}
-            currentUsername={profile.username}
-            isHost={activeRoom?.ownerUsername === profile.username}
-            onSendPvpEvent={(ev) => {
-              const payload = { ...ev, timestamp: Date.now() } as PvpBroadcastEvent;
-              return realtimeSubRef.current?.sendPvpEvent(payload);
-            }}
-            pvpEvents={pvpEvents}
-          />
-        )}
+          <>
+            <div style={{ display: 'flex', gap: 8, margin: '8px 0 12px' }}>
+              <button type="button" onClick={() => setArenaTab('classic')}>
+                Arena Cl?ssica
+              </button>
+              <button type="button" onClick={() => setArenaTab('culling')}>
+                Jogo do Abate (Hex)
+              </button>
+            </div>
+            {arenaTab === 'culling' ? (
+              <HexBoardArena roster={INITIAL_ROSTER} />
+            ) : (
+              <BattleArena
+                key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${matchSessionId}`}
+                battleMode={battleMode}
+                playerInitialTeam={matchTeams.player}
+                enemyInitialTeam={matchTeams.enemy}
+                onBattleEnd={handleBattleEnd}
+                onExitArena={handleExitArena}
+                roomId={activeRoom?.id}
+                currentUsername={profile.username}
+                isHost={activeRoom?.ownerUsername === profile.username}
+                onSendPvpEvent={(ev) => {
+                  const payload = { ...ev, timestamp: Date.now() } as PvpBroadcastEvent;
+                  return realtimeSubRef.current?.sendPvpEvent(payload);
+                }}
+                pvpEvents={pvpEvents}
+              />
+            )}
+          </>
+        )}}
       </Suspense>
 
       {effectiveTab === 'history' && (
