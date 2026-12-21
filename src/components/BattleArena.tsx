@@ -216,6 +216,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   {card.isChantingUtahime && (
                     <span className="arena-tag-badge badge-ritual">🎵 RITUAL ({card.utahimeChantTurns}/5)</span>
                   )}
+                  {card.kokusenCooldownTurns > 0 && (
+                    <span className="arena-tag-badge arena-tag-badge--cooldown">
+                      Kokusen CD: {card.kokusenCooldownTurns}t
+                    </span>
+                  )}
+                  {card.isChantingUtahime && (
+                    <span className="arena-tag-badge arena-tag-badge--chant">
+                      Ritual: {card.utahimeChantTurns}/5t
+                    </span>
+                  )}
                   {card.chosoBloodRageBonus > 0 && (
                     <span className="arena-tag-badge badge-grief">🩸 LUTO (+{card.chosoBloodRageBonus})</span>
                   )}
@@ -264,6 +274,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   <div className="arena-card-stats">
                     HP: {card.currentHp}/{card.maxHp} | CE: {card.currentCe}/{card.maxCe}
                   </div>
+                  {card.kokusenCooldownTurns > 0 && (
+                    <span className="arena-tag-badge arena-tag-badge--cooldown">
+                      Kokusen CD: {card.kokusenCooldownTurns}t
+                    </span>
+                  )}
+                  {card.isChantingUtahime && (
+                    <span className="arena-tag-badge arena-tag-badge--chant">
+                      Ritual: {card.utahimeChantTurns}/5t
+                    </span>
+                  )}
                   {card.chosoBloodRageBonus > 0 && (
                     <span className="arena-tag-badge badge-grief">🩸 LUTO (+{card.chosoBloodRageBonus} ATK)</span>
                   )}
@@ -294,4 +314,5 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     </div>
   );
 };
+
 

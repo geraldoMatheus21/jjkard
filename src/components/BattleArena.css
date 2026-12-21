@@ -259,3 +259,14 @@
   font-weight: 600;
   cursor: pointer;
 }
+.arena-tag-badge--cooldown {
+  background-color: #334155;
+  color: #f8fafc;
+  border: 1px solid #64748b;
+}
+
+.arena-tag-badge--chant {
+  background-color: #5b21b6;
+  color: #f5f3ff;
+  border: 1px solid #a78bfa;
+}
