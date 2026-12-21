@@ -34,6 +34,7 @@ import {
 } from './engine/profileStore';
 import { dealRandomDecks } from './engine/deckBuilder';
 import './App.css';
+import './styles/tasos-cards.css';
 
 const RoomLobby = lazy(() => import('./components/RoomLobby'));
 const DecksInspector = lazy(() => import('./components/DecksInspector'));
