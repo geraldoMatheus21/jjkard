@@ -41,6 +41,8 @@ export interface Skill {
 export type CardSkill = Skill;
 
 export interface CharacterCard {
+  zoneTurnsRemaining?: number;
+  domainBurnoutTurns?: number;
   id: string;
   name: string;
   grade: string;

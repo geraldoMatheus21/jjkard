@@ -453,7 +453,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
               return (
                 <div
                   key={slot.index}
-                  className={`arena-slot-card ${isLockedByMode ? 'is-locked' : ''}`}
+                  className={`arena-slot-card ${isLockedByMode ? 'is-locked' : ''} ${card?.inTheZone ? 'is-kokusen-zone' : ''}`}
                   style={{
                     borderColor: '#3b82f6',
                     cursor: card ? 'pointer' : 'default',
@@ -486,6 +486,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                             Kokusen CD: {card.kokusenCooldownTurns}t
                           </span>
                         )}
+                        {card.inTheZone && (
+                          <span className="arena-tag-badge">
+                            ZONA ({card.zoneTurnsRemaining ?? 2}r)
+                          </span>
+                        )}
                         {card.equippedItems.length > 0 && (
                           <span className="arena-tag-badge">Itens: {card.equippedItems.length}</span>
                         )}
@@ -508,7 +513,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
               return (
                 <div
                   key={slot.index}
-                  className="arena-slot-card"
+                  className={`arena-slot-card ${card?.inTheZone ? 'is-kokusen-zone' : ''}`}
                   style={{
                     borderColor: '#ef4444',
                     cursor: card ? 'pointer' : 'default',
