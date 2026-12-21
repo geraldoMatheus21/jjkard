@@ -1,4 +1,4 @@
-﻿import { INITIAL_ROSTER } from '../../data/roster';
+﻿import { INITIAL_ROSTER } from '../../data/roster.ts';
 import type { CharacterCard } from '../../types/jjk';
 import {
   activateUtahimeRitual,
@@ -6,7 +6,7 @@ import {
   checkChosoGriefAscension,
   executeAttack,
   processTurnEnd,
-} from '../battleRules';
+} from '../battleRules.ts';
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) {
@@ -90,3 +90,4 @@ function cloneChar(id: string): CharacterCard {
 }
 
 console.log('battleRules.test.ts: OK');
+
