@@ -1,5 +1,6 @@
 import { TOSAMA_ITEM } from '../data/tosamaItem';
-﻿import React, { useMemo, useState } from 'react';
+import { isHeavenlyRestriction } from '../engine/heavenlyRestriction';
+ import React, { useMemo, useState } from 'react';
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
 import type { PvpBroadcastEvent } from '../engine/roomRealtime';
 import {
@@ -468,6 +469,15 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
           type="button"
           className={`app-nav-btn ${ceInfusionEnabled ? 'is-active' : ''}`}
           onClick={() => setCeInfusionEnabled((prev) => !prev)}
+            {activeAttacker && (
+              <button
+                type="button"
+                className="app-nav-btn"
+                onClick={() => equipWeaponToCharacter(activeAttacker.id, TOSAMA_ITEM.id)}
+              >
+                {isHeavenlyRestriction(activeAttacker) ? `Equipar ${TOSAMA_ITEM.name}` : 'Equipar Ferramenta'}
+              </button>
+            )}
           title="Alterna o refor?o de Energia Amaldi?oada nos golpes"
         >
           EA: {ceInfusionEnabled ? 'Ligada' : 'Desligada'}
