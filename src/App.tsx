@@ -1,11 +1,7 @@
-﻿import { useState } from 'react';
-import type { BattleMode, PlayerProfile } from './types/jjk';
+﻿import { lazy, Suspense, useState } from 'react';
+import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
-import { RosterPage } from './components/RosterPage';
-import { RoomLobby } from './components/RoomLobby';
-import { DecksInspector } from './components/DecksInspector';
-import { BattleArena } from './components/BattleArena';
 import {
   AboutScreen,
   CreateRoomScreen,
@@ -21,6 +17,13 @@ import {
 import { dealRandomDecks } from './engine/deckBuilder';
 import { modeSlotCap } from './engine/battleRules';
 import './App.css';
+
+const RoomLobby = lazy(() => import('./components/RoomLobby'));
+const RosterPage = lazy(() =>
+  import('./components/RosterPage').then((m) => ({ default: m.RosterPage }))
+);
+const DecksInspector = lazy(() => import('./components/DecksInspector'));
+const BattleArena = lazy(() => import('./components/BattleArena'));
 
 type ActiveTab =
   | 'home'
@@ -39,6 +42,11 @@ interface MatchHistoryEntry {
   mode: BattleMode;
   roomName: string;
   winner: 'player' | 'enemy';
+}
+
+interface FrozenMatchTeams {
+  player: CharacterCard[];
+  enemy: CharacterCard[];
 }
 
 const HISTORY_KEY_PREFIX = 'jjk_card_rpg_history_';
@@ -68,7 +76,8 @@ export function App() {
   const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
   const [activeRoom, setActiveRoom] = useState<GameRoom | null>(null);
   const [battleMode, setBattleMode] = useState<BattleMode>('5v5');
-  const [inBattle, setInBattle] = useState(false);
+  const [matchSessionId, setMatchSessionId] = useState(0);
+  const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
     const initial = readInitialProfile();
     return initial ? readProfileHistory(initial.id) : [];
@@ -88,8 +97,12 @@ export function App() {
     );
   }
 
+  const cap = modeSlotCap(battleMode);
+  const effectiveTab: ActiveTab =
+    activeTab === 'lobby' && !activeRoom ? 'home' : activeTab;
+
   const handleLogout = () => {
-    setInBattle(false);
+    setMatchTeams(null);
     setActiveRoom(null);
     setProfile(null);
     setActiveTab('home');
@@ -130,8 +143,19 @@ export function App() {
   };
 
   const startBattle = (mode: BattleMode) => {
+    const nextCap = modeSlotCap(mode);
+    const manualTeam = profile.selectedTeamIds
+      .map((id) => INITIAL_ROSTER.find((c) => c.id === id))
+      .filter((c): c is CharacterCard => Boolean(c))
+      .map((c) => structuredClone(c));
+
+    const frozenPlayer =
+      manualTeam.length > 0 ? manualTeam : dealRandomDecks(INITIAL_ROSTER, nextCap);
+    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, nextCap);
+
     setBattleMode(mode);
-    setInBattle(true);
+    setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
+    setMatchSessionId((prev) => prev + 1);
     setActiveTab('arena');
   };
 
@@ -156,29 +180,20 @@ export function App() {
     localStorage.setItem(`${HISTORY_KEY_PREFIX}${profile.id}`, JSON.stringify(nextHistory));
   };
 
-  const cap = modeSlotCap(battleMode);
-  const manualTeam = profile.selectedTeamIds
-    .map((id) => INITIAL_ROSTER.find((c) => c.id === id))
-    .filter((c): c is (typeof INITIAL_ROSTER)[number] => Boolean(c));
-
-  const playerTeam =
-    manualTeam.length > 0 ? manualTeam : dealRandomDecks(INITIAL_ROSTER, cap);
-  const enemyTeam = dealRandomDecks(INITIAL_ROSTER, cap);
-
   return (
     <main className="app-shell">
       <nav className="app-navbar">
         <button
           type="button"
-          className={`app-nav-btn ${activeTab === 'home' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'home' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('home')}
         >
-          In?cio
+          Início
         </button>
         {activeRoom && (
           <button
             type="button"
-            className={`app-nav-btn ${activeTab === 'lobby' ? 'is-active' : ''}`}
+            className={`app-nav-btn ${effectiveTab === 'lobby' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('lobby')}
           >
             Lobby ({activeRoom.name})
@@ -186,21 +201,21 @@ export function App() {
         )}
         <button
           type="button"
-          className={`app-nav-btn ${activeTab === 'decks' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'decks' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('decks')}
         >
           Decks
         </button>
         <button
           type="button"
-          className={`app-nav-btn ${activeTab === 'history' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'history' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('history')}
         >
-          Hist?rico
+          Histórico
         </button>
         <button
           type="button"
-          className={`app-nav-btn ${activeTab === 'about' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'about' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('about')}
         >
           Sobre
@@ -214,7 +229,7 @@ export function App() {
         </button>
       </nav>
 
-      {activeTab === 'home' && (
+      {effectiveTab === 'home' && (
         <HomeScreen
           profile={profile}
           activeRoom={activeRoom}
@@ -228,14 +243,14 @@ export function App() {
         />
       )}
 
-      {activeTab === 'create-room' && (
+      {effectiveTab === 'create-room' && (
         <CreateRoomScreen
           onCreateRoom={handleCreateRoom}
           onBackHome={() => setActiveTab('home')}
         />
       )}
 
-      {activeTab === 'join-room' && (
+      {effectiveTab === 'join-room' && (
         <JoinRoomScreen
           rooms={rooms}
           onJoinRoom={handleJoinRoom}
@@ -243,50 +258,52 @@ export function App() {
         />
       )}
 
-      {activeTab === 'lobby' && (
-        <RoomLobby
-          profile={profile}
-          roster={INITIAL_ROSTER}
-          battleMode={battleMode}
-          onSelectMode={handleSelectRoomMode}
-          onOpenRoster={() => setActiveTab('roster')}
-          onEnterMatch={() => startBattle(battleMode)}
-          onSwitchAccount={handleLogout}
-        />
-      )}
+      <Suspense fallback={<div className="portal-card">Carregando tela...</div>}>
+        {effectiveTab === 'lobby' && activeRoom && (
+          <RoomLobby
+            profile={profile}
+            roster={INITIAL_ROSTER}
+            battleMode={battleMode}
+            onSelectMode={handleSelectRoomMode}
+            onOpenRoster={() => setActiveTab('roster')}
+            onEnterMatch={() => startBattle(battleMode)}
+            onSwitchAccount={handleLogout}
+          />
+        )}
 
-      {activeTab === 'roster' && (
-        <RosterPage
-  selectedIds={profile.selectedTeamIds}
-  maxSlots={cap}
-  onToggleCharacter={(id) => {
-    const exists = profile.selectedTeamIds.includes(id);
-    const nextIds = exists
-      ? profile.selectedTeamIds.filter((item) => item !== id)
-      : profile.selectedTeamIds.length < cap
-        ? [...profile.selectedTeamIds, id]
-        : profile.selectedTeamIds;
-    const nextProfile = { ...profile, selectedTeamIds: nextIds };
-    setProfile(nextProfile);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-  }}
-  onProceedToArena={() => startBattle(battleMode)}
-/>
-      )}
+        {effectiveTab === 'roster' && (
+          <RosterPage
+            selectedIds={profile.selectedTeamIds}
+            maxSlots={cap}
+            onToggleCharacter={(id) => {
+              const exists = profile.selectedTeamIds.includes(id);
+              const nextIds = exists
+                ? profile.selectedTeamIds.filter((item) => item !== id)
+                : profile.selectedTeamIds.length < cap
+                  ? [...profile.selectedTeamIds, id]
+                  : profile.selectedTeamIds;
+              const nextProfile = { ...profile, selectedTeamIds: nextIds };
+              setProfile(nextProfile);
+              localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+            }}
+            onProceedToArena={() => startBattle(battleMode)}
+          />
+        )}
 
-      {activeTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
+        {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
-      {activeTab === 'arena' && (
-        <BattleArena
-          key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${inBattle}`}
-          battleMode={battleMode}
-          playerInitialTeam={playerTeam}
-          enemyInitialTeam={enemyTeam}
-          onBattleEnd={handleBattleEnd}
-        />
-      )}
+        {effectiveTab === 'arena' && matchTeams && (
+          <BattleArena
+            key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${matchSessionId}`}
+            battleMode={battleMode}
+            playerInitialTeam={matchTeams.player}
+            enemyInitialTeam={matchTeams.enemy}
+            onBattleEnd={handleBattleEnd}
+          />
+        )}
+      </Suspense>
 
-      {activeTab === 'history' && (
+      {effectiveTab === 'history' && (
         <section className="portal-card">
           <h2>Histórico de Partidas ({history.length})</h2>
           {history.length === 0 ? (
@@ -303,7 +320,7 @@ export function App() {
         </section>
       )}
 
-      {activeTab === 'about' && <AboutScreen onBackHome={() => setActiveTab('home')} />}
+      {effectiveTab === 'about' && <AboutScreen onBackHome={() => setActiveTab('home')} />}
     </main>
   );
 }
