@@ -1,4 +1,4 @@
-import type { CharacterCard } from '../types/jjk';
+﻿import type { CharacterCard } from '../types/jjk';
 
 export const INITIAL_ROSTER: CharacterCard[] = [
   {
@@ -41,8 +41,8 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     chosoBloodRageBonus: 0,
     statusEffects: [],
     skills: [
-      { id: 'nue', name: 'Nue (Shikigami)', ceCost: 25, damage: 38, isKokusenEligible: false, description: 'Ataque aéreo elétrico veloz.' },
-      { id: 'toad', name: 'Gama (Sapo)', ceCost: 20, damage: 25, isKokusenEligible: false, description: 'Restringe o alvo com língua elástica e causa impacto.' }
+      { id: 'divine-dog-totality', name: 'Cão Divino: Totalidade', ceCost: 24, damage: 40, isKokusenEligible: false, description: 'Invocação única das Dez Sombras com foco perfurante.' },
+      { id: 'nue', name: 'Nue (Shikigami)', ceCost: 25, damage: 38, isKokusenEligible: false, description: 'Ataque aéreo elétrico veloz.' }
     ]
   },
   {
@@ -153,6 +153,133 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     ]
   },
   {
+    id: 'mai-zenin',
+    name: 'Mai Zenin',
+    grade: '3',
+    affiliation: 'Kyoto',
+    maxHp: 120,
+    currentHp: 120,
+    maxCe: 65,
+    currentCe: 65,
+    attack: 18,
+    defense: 11,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'revolver-shot', name: 'Disparo de Revólver', ceCost: 12, damage: 30, isKokusenEligible: false, description: 'Tiro preciso com munição imbuída de CE.' },
+      { id: 'final-bullet', name: 'Última Bala Especial', ceCost: 35, damage: 64, isKokusenEligible: false, description: 'Disparo concentrado de alto risco e alto impacto.' }
+    ]
+  },
+  {
+    id: 'kasumi-miwa',
+    name: 'Kasumi Miwa',
+    grade: '3',
+    affiliation: 'Kyoto',
+    maxHp: 125,
+    currentHp: 125,
+    maxCe: 70,
+    currentCe: 70,
+    attack: 17,
+    defense: 15,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'simple-domain-iaido', name: 'Domínio Simples: Batoujutsu', ceCost: 22, damage: 36, isKokusenEligible: false, description: 'Corte rápido dentro do perímetro defensivo.' }
+    ]
+  },
+  {
+    id: 'noritoshi-kamo',
+    name: 'Noritoshi Kamo',
+    grade: 'Semi-1',
+    affiliation: 'Kyoto',
+    maxHp: 155,
+    currentHp: 155,
+    maxCe: 95,
+    currentCe: 95,
+    attack: 23,
+    defense: 16,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'piercing-blood-kamo', name: 'Perfuração de Sangue (Kamo)', ceCost: 28, damage: 48, isKokusenEligible: false, description: 'Feixe pressurizado de manipulação sanguínea.' }
+    ]
+  },
+  {
+    id: 'mechamaru',
+    name: 'Ultimate Mechamaru',
+    grade: 'Semi-1',
+    affiliation: 'Kyoto',
+    maxHp: 170,
+    currentHp: 170,
+    maxCe: 140,
+    currentCe: 140,
+    attack: 26,
+    defense: 22,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'puppet-barrage', name: 'Salva de Marionetes', ceCost: 30, damage: 52, isKokusenEligible: false, description: 'Rajada de energia acumulada à longa distância.' }
+    ]
+  },
+  {
+    id: 'mei-mei',
+    name: 'Mei Mei',
+    grade: '1',
+    affiliation: 'Tokyo',
+    maxHp: 170,
+    currentHp: 170,
+    maxCe: 95,
+    currentCe: 95,
+    attack: 27,
+    defense: 17,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'bird-strike', name: 'Golpe do Corvo', ceCost: 38, damage: 78, isKokusenEligible: false, description: 'Sacrifício suicida de corvo com impacto devastador.' }
+    ]
+  },
+  {
+    id: 'haruta-shigemo',
+    name: 'Haruta Shigemo',
+    grade: '2',
+    affiliation: 'Maldicao',
+    maxHp: 140,
+    currentHp: 140,
+    maxCe: 75,
+    currentCe: 75,
+    attack: 20,
+    defense: 13,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'miracle-slash', name: 'Corte de Espada Oculta', ceCost: 18, damage: 34, isKokusenEligible: false, description: 'Ataque oportunista apoiado em reservas de sorte.' }
+    ]
+  },
+  {
     id: 'choso',
     name: 'Choso',
     grade: 'Especial',
@@ -237,6 +364,27 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     ]
   },
   {
+    id: 'jogo',
+    name: 'Jogo',
+    grade: 'Especial',
+    affiliation: 'Maldicao',
+    maxHp: 215,
+    currentHp: 215,
+    maxCe: 160,
+    currentCe: 160,
+    attack: 36,
+    defense: 16,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'ember-insects', name: 'Insetos de Brasa', ceCost: 32, damage: 58, isKokusenEligible: false, description: 'Explosão térmica de alta velocidade.' }
+    ]
+  },
+  {
     id: 'mahito',
     name: 'Mahito',
     grade: 'Especial',
@@ -255,6 +403,27 @@ export const INITIAL_ROSTER: CharacterCard[] = [
     statusEffects: [],
     skills: [
       { id: 'idle-transfiguration', name: 'Transfiguração Ociosa', ceCost: 35, damage: 55, isKokusenEligible: true, description: 'Deforma a alma e despedaça o recipiente carnal.' }
+    ]
+  },
+  {
+    id: 'kenjaku-geto',
+    name: 'Kenjaku (Geto)',
+    grade: 'Especial',
+    affiliation: 'Maldicao',
+    maxHp: 250,
+    currentHp: 250,
+    maxCe: 180,
+    currentCe: 180,
+    attack: 34,
+    defense: 24,
+    inTheZone: false,
+    kokusenCooldownTurns: 0,
+    utahimeChantTurns: 0,
+    isChantingUtahime: false,
+    chosoBloodRageBonus: 0,
+    statusEffects: [],
+    skills: [
+      { id: 'curse-vortex', name: 'Vórtice de Maldições', ceCost: 45, damage: 72, isKokusenEligible: false, description: 'Concentra espíritos amaldiçoados em descarga única.' }
     ]
   }
 ];
