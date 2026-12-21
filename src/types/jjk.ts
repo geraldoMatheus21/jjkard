@@ -1,5 +1,6 @@
-export type Grade = '4' | '3' | 'Semi-2' | '2' | 'Semi-1' | '1' | 'Especial';
+﻿export type Grade = '4' | '3' | 'Semi-2' | '2' | 'Semi-1' | '1' | 'Especial';
 export type Affiliation = 'Tokyo' | 'Kyoto' | 'Maldicao' | 'Feto Amaldicoado';
+export type BattleMode = '1v1' | '2v2' | '5v5';
 
 export interface CardSkill {
   id: string;
@@ -9,6 +10,19 @@ export interface CardSkill {
   heal?: number;
   description: string;
   isKokusenEligible?: boolean;
+}
+
+export interface BoardItem {
+  id: string;
+  name: string;
+  slotType: 'consumable' | 'relic' | 'talisman';
+  effectSummary: string;
+}
+
+export interface BoardSlot {
+  index: 0 | 1 | 2 | 3 | 4;
+  occupant: CharacterCard | null;
+  deployedAtTurn: number | null;
 }
 
 export interface CharacterCard {
@@ -22,6 +36,7 @@ export interface CharacterCard {
   currentCe: number;
   attack: number;
   defense: number;
+  control: number;
   skills: CardSkill[];
   inTheZone: boolean;
   kokusenCooldownTurns: number;
@@ -38,5 +53,3 @@ export interface PlayerProfile {
   defeats: number;
   selectedTeamIds: string[];
 }
-
-export type BattleMode = '1v1' | '2v2';

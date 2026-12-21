@@ -1,15 +1,51 @@
-﻿import type { CharacterCard, BattleMode, CardSkill } from '../types/jjk';
+﻿import type { CharacterCard, BattleMode, CardSkill, BoardItem, BoardSlot } from '../types/jjk';
 
 export interface ActionOutcome {
   damageDealt: number;
+  ceMitigated: number;
   isKokusen: boolean;
   logMessages: string[];
   updatedAttacker: CharacterCard;
   updatedDefender: CharacterCard;
 }
 
+export const BOARD_ITEM_POOL: BoardItem[] = [
+  { id: 'item-cursed-talisman', name: 'Talismã de Contenção', slotType: 'talisman', effectSummary: 'Reforça o controle defensivo na próxima troca.' },
+  { id: 'item-elixir-ce', name: 'Frasco de Fluxo Residual', slotType: 'consumable', effectSummary: 'Recupera reserva de EA em campo.' },
+  { id: 'item-binding-seal', name: 'Selo de Cortina', slotType: 'relic', effectSummary: 'Estabiliza a linha em confrontos múltiplos.' },
+];
+
+export function modeSlotCap(mode: BattleMode): number {
+  if (mode === '1v1') return 1;
+  if (mode === '2v2') return 2;
+  return 5;
+}
+
+export function createEmptyBoardSlots(): BoardSlot[] {
+  return [0, 1, 2, 3, 4].map((index) => ({
+    index: index as 0 | 1 | 2 | 3 | 4,
+    occupant: null,
+    deployedAtTurn: null,
+  }));
+}
+
+export function shouldGrantTurnItem(turn: number): boolean {
+  return turn > 0 && turn % 2 === 1;
+}
+
+export function grantAlternatingItem(inventory: BoardItem[], turn: number): BoardItem[] {
+  if (!shouldGrantTurnItem(turn)) return inventory;
+  const item = BOARD_ITEM_POOL[(turn - 1) % BOARD_ITEM_POOL.length];
+  return [...inventory, item];
+}
+
 export function canTargetDefender(defender: CharacterCard): boolean {
   return defender.currentHp > 0;
+}
+
+export function computeControlMitigation(controlScore: number, rawDamage: number): number {
+  const ratio = Math.min(0.6, Math.max(0, controlScore * 0.04));
+  return Math.round(rawDamage * (1 - ratio));
 }
 
 export function executeAttack(
@@ -24,35 +60,17 @@ export function executeAttack(
 
   if (currentAttacker.currentHp <= 0) {
     logs.push(`${currentAttacker.name} está abatido e não pode agir.`);
-    return {
-      damageDealt: 0,
-      isKokusen: false,
-      logMessages: logs,
-      updatedAttacker: currentAttacker,
-      updatedDefender: currentDefender,
-    };
+    return { damageDealt: 0, ceMitigated: 0, isKokusen: false, logMessages: logs, updatedAttacker: currentAttacker, updatedDefender: currentDefender };
   }
 
   if (!canTargetDefender(currentDefender)) {
     logs.push(`${currentDefender.name} já foi expurgado e não pode ser alvo.`);
-    return {
-      damageDealt: 0,
-      isKokusen: false,
-      logMessages: logs,
-      updatedAttacker: currentAttacker,
-      updatedDefender: currentDefender,
-    };
+    return { damageDealt: 0, ceMitigated: 0, isKokusen: false, logMessages: logs, updatedAttacker: currentAttacker, updatedDefender: currentDefender };
   }
 
   if (currentAttacker.currentCe < skill.ceCost) {
     logs.push(`${currentAttacker.name} tentou usar ${skill.name}, mas não possui Energia Amaldiçoada suficiente!`);
-    return {
-      damageDealt: 0,
-      isKokusen: false,
-      logMessages: logs,
-      updatedAttacker: currentAttacker,
-      updatedDefender: currentDefender,
-    };
+    return { damageDealt: 0, ceMitigated: 0, isKokusen: false, logMessages: logs, updatedAttacker: currentAttacker, updatedDefender: currentDefender };
   }
 
   currentAttacker.currentCe = Math.max(0, currentAttacker.currentCe - skill.ceCost);
@@ -64,26 +82,32 @@ export function executeAttack(
   }
 
   let isKokusen = false;
-  if (skill.isKokusenEligible && currentAttacker.kokusenCooldownTurns === 0) {
-    if (rng() <= 0.25) {
-      isKokusen = true;
-      baseDamage = Math.round(baseDamage * 2.5);
-      currentAttacker.inTheZone = true;
-      currentAttacker.kokusenCooldownTurns = 2;
-      logs.push(`💥 KOKUSEN! O espaço distorce em negro avermelhado! ${currentAttacker.name} atinge um golpe perfeito com atraso de 0.000001s!`);
-    }
+  if (skill.isKokusenEligible && currentAttacker.kokusenCooldownTurns === 0 && rng() <= 0.25) {
+    isKokusen = true;
+    baseDamage = Math.round(baseDamage * 2.5);
+    currentAttacker.inTheZone = true;
+    currentAttacker.kokusenCooldownTurns = 2;
+    logs.push(`💥 KOKUSEN! ${currentAttacker.name} atinge um golpe perfeito!`);
   }
 
-  const finalDamage = Math.max(5, baseDamage - Math.round(currentDefender.defense * 0.4));
-  currentDefender.currentHp = Math.max(0, currentDefender.currentHp - finalDamage);
-  logs.push(`${currentAttacker.name} desferiu ${skill.name} em ${currentDefender.name}, causando ${finalDamage} de dano.`);
+  const afterDefense = Math.max(5, baseDamage - Math.round(currentDefender.defense * 0.4));
+  const mitigatedDamage = computeControlMitigation(currentDefender.control, afterDefense);
+  const absorbedByCe = Math.min(currentDefender.currentCe, Math.max(0, afterDefense - mitigatedDamage));
+
+  currentDefender.currentCe = Math.max(0, currentDefender.currentCe - absorbedByCe);
+  currentDefender.currentHp = Math.max(0, currentDefender.currentHp - mitigatedDamage);
+
+  logs.push(
+    `${currentAttacker.name} usou ${skill.name} em ${currentDefender.name}: -${mitigatedDamage} HP e -${absorbedByCe} EA (controle ${currentDefender.control}).`
+  );
 
   if (currentDefender.currentHp === 0) {
     logs.push(`💀 ${currentDefender.name} sucumbiu e foi expurgado!`);
   }
 
   return {
-    damageDealt: finalDamage,
+    damageDealt: mitigatedDamage,
+    ceMitigated: absorbedByCe,
     isKokusen,
     logMessages: logs,
     updatedAttacker: currentAttacker,
@@ -100,10 +124,10 @@ export function activateUtahimeRitual(
     return { success: false, message: 'Apenas Utahime Iori pode conduzir este ritual.', updatedUtahime: utahime };
   }
 
-  if (mode !== '2v2') {
+  if (mode !== '5v5') {
     return {
       success: false,
-      message: 'Regra Quebrada: O Ritual de Utahime exige batalha em grupo (2v2) para canalização segura!',
+      message: 'Solo Proibido exige tabuleiro 5v5 para canalização de grupo!',
       updatedUtahime: utahime,
     };
   }
@@ -112,51 +136,34 @@ export function activateUtahimeRitual(
   if (alliesAlive.length === 0) {
     return {
       success: false,
-      message: 'Utahime não pode realizar seu ritual solo sem a proteção de um aliado vivo!',
+      message: 'Utahime precisa de ao menos 1 aliado vivo em campo para canalizar.',
       updatedUtahime: utahime,
     };
   }
 
-  const updatedUtahime: CharacterCard = {
-    ...utahime,
-    isChantingUtahime: true,
-    utahimeChantTurns: 1,
-  };
-
   return {
     success: true,
-    message: 'Utahime começa o canto e dança ritualística para amplificar a CE da equipe (1/5 turnos)!',
-    updatedUtahime,
+    message: 'Utahime inicia a canalização de 5 turnos no tabuleiro 5v5 (1/5).',
+    updatedUtahime: { ...utahime, isChantingUtahime: true, utahimeChantTurns: 1 },
   };
 }
 
 export function checkChosoGriefAscension(team: CharacterCard[]): { updatedTeam: CharacterCard[]; logs: string[] } {
   const logs: string[] = [];
   const choso = team.find((c) => c.id === 'choso' && c.currentHp > 0);
+  if (!choso) return { updatedTeam: team.map((c) => ({ ...c })), logs };
 
-  if (!choso) {
-    return { updatedTeam: team.map((c) => ({ ...c })), logs };
-  }
-
-  const fallenBrothers = team.filter(
-    (c) => (c.id === 'eso' || c.id === 'kechizu') && c.currentHp === 0
-  );
-
+  const fallenBrothers = team.filter((c) => (c.id === 'eso' || c.id === 'kechizu') && c.currentHp === 0);
   const targetBonus = fallenBrothers.length * 25;
+
   if (targetBonus > choso.chosoBloodRageBonus) {
     const diff = targetBonus - choso.chosoBloodRageBonus;
-    logs.push(`🩸 LUTO FRATERNAL: Sentindo a morte de seus irmãos, o sangue de Choso ferve! +${diff} de ATQ permanente!`);
-
-    const updatedTeam = team.map((c) => {
-      if (c.id === 'choso') {
-        return {
-          ...c,
-          chosoBloodRageBonus: targetBonus,
-          currentCe: Math.min(c.maxCe, c.currentCe + 30),
-        };
-      }
-      return { ...c };
-    });
+    logs.push(`🩸 LUTO FRATERNAL: Choso recebe +${diff} ATQ permanente.`);
+    const updatedTeam = team.map((c) =>
+      c.id === 'choso'
+        ? { ...c, chosoBloodRageBonus: targetBonus, currentCe: Math.min(c.maxCe, c.currentCe + 30) }
+        : { ...c }
+    );
     return { updatedTeam, logs };
   }
 
@@ -174,19 +181,18 @@ export function processTurnEnd(team: CharacterCard[]): { updatedTeam: CharacterC
       updated.kokusenCooldownTurns -= 1;
       if (updated.kokusenCooldownTurns === 0) {
         updated.inTheZone = false;
-        logs.push(`O transe da 'Zona' se dissipou para ${updated.name}. A trava de Kokusen expirou.`);
+        logs.push(`Trava de Kokusen encerrada para ${updated.name}.`);
       }
     }
 
     if (updated.isChantingUtahime && updated.currentHp > 0) {
       updated.utahimeChantTurns += 1;
-      logs.push(`Utahime mantém o cântico e a dança ritualística (${updated.utahimeChantTurns}/5 turnos).`);
-
+      logs.push(`Utahime canalizando (${updated.utahimeChantTurns}/5 turnos).`);
       if (updated.utahimeChantTurns >= 5) {
         updated.isChantingUtahime = false;
         updated.utahimeChantTurns = 0;
         restoreTeamCe = true;
-        logs.push(`🌟 RITUAL COMPLETO! Solo Proibido atinge 120% do potencial! A Energia Amaldiçoada do time é restaurada ao máximo!`);
+        logs.push('🌟 RITUAL COMPLETO! EA do time restaurada ao máximo.');
       }
     }
 
