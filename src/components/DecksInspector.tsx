@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import type { CharacterCard } from '../types/jjk';
 import { buildAllRosterDeckBundles } from '../engine/deckBuilder';
 import { computeBaseCooldown } from '../engine/deckCooldown';
+import { ensureUniversalCombatLoadout } from '../engine/battleRules';
 import { JjkCard } from './JjkCard';
 import './DecksInspector.css';
 
@@ -10,7 +11,11 @@ interface DecksInspectorProps {
 }
 
 export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
-  const bundles = useMemo(() => buildAllRosterDeckBundles(roster), [roster]);
+  const normalizedRoster = useMemo(
+    () => roster.map((character) => ensureUniversalCombatLoadout(character)),
+    [roster]
+  );
+  const bundles = useMemo(() => buildAllRosterDeckBundles(normalizedRoster), [normalizedRoster]);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterCard | null>(null);
   const [previewSide, setPreviewSide] = useState<'player' | 'enemy'>('player');
 
