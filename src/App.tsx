@@ -65,9 +65,10 @@ export function App() {
   const isAdmin = (candidate: PlayerProfile) =>
     candidate.role === 'admin' ||
     (!isSupabaseConfigured &&
-      ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+      ['bené tk', 'bene tk', 'geraldo'].some((tag) =>
         candidate.username.toLowerCase().includes(tag)
       ));
+
   const [profile, setProfile] = useState<PlayerProfile | null>(() => readLocalProfile());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
@@ -157,7 +158,6 @@ export function App() {
     };
   }, [profile, activeRoom]);
 
-
   useEffect(() => {
     const checkToken = () => {
       void renewActiveTokenIfNeeded(Boolean(profile));
@@ -180,6 +180,7 @@ export function App() {
       </main>
     );
   }
+
   const effectiveTab: ActiveTab =
     activeTab === 'lobby' && !activeRoom ? 'home' : activeTab;
 
@@ -196,6 +197,144 @@ export function App() {
       <main className="app-shell">
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
           <button
+            type="button"
+            className="app-nav-btn"
+            onClick={() => setAdminPlayMode(true)}
+          >
+            Ir para o Jogo / Arena
+          </button>
+        </div>
+        <AdminSaasPanel adminUsername={profile.username} onLogout={handleLogout} />
+      </main>
+    );
+  }
+
+  const handleCreateRoom = async (input: {
+    name: string;
+    mode: BattleMode;
+    password: string;
+  }) => {
+    const res = await createGameRoomAsync({
+      ...input,
+      ownerUsername: profile.username,
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    setRooms(res.rooms);
+    setActiveRoom(res.room);
+    setBattleMode(res.room.mode);
+    setActiveTab('lobby');
+    return { ok: true };
+  };
+
+  const handleJoinRoom = async (roomId: string, password: string) => {
+    const res = await joinGameRoomAsync(roomId, password, profile.username);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    setRooms(res.rooms);
+    setActiveRoom(res.room);
+    setBattleMode(res.room.mode);
+    setActiveTab('lobby');
+    return { ok: true };
+  };
+
+  const handleSelectRoomMode = (mode: BattleMode) => {
+    setBattleMode(mode);
+    if (activeRoom) {
+      setActiveRoom({ ...activeRoom, mode });
+      void updateRoomStatusAndState(activeRoom.id, { mode });
+    }
+  };
+
+  const startBattle = (mode: BattleMode) => {
+    const teamSize = mode === '1v1' ? 1 : mode === '2v2' ? 2 : 5;
+    const frozenPlayer = dealRandomDecks(INITIAL_ROSTER, teamSize);
+    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, teamSize);
+
+    setBattleMode(mode);
+    setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
+    setMatchSessionId((prev) => prev + 1);
+    setActiveTab('arena');
+
+    if (activeRoom && realtimeSubRef.current) {
+      void updateRoomStatusAndState(activeRoom.id, {
+        mode,
+        status: 'playing',
+        matchState: { startedBy: profile.username, mode },
+      });
+      void realtimeSubRef.current.sendPvpEvent({
+        type: 'match_start',
+        sender: profile.username,
+        mode,
+        hostTeam: frozenPlayer,
+        guestTeam: frozenEnemy,
+        timestamp: Date.now(),
+      });
+    }
+  };
+
+  const handleBattleEnd = (winner: 'player' | 'enemy') => {
+    const updatedProfile: PlayerProfile = {
+      ...profile,
+      victories: profile.victories + (winner === 'player' ? 1 : 0),
+      defeats: profile.defeats + (winner === 'enemy' ? 1 : 0),
+    };
+    setProfile(updatedProfile);
+    void syncPlayerProfile(updatedProfile);
+
+    void recordMatchHistory({
+      profileId: profile.id,
+      roomId: activeRoom?.id ?? null,
+      roomName: activeRoom?.name ?? 'Partida Rápida',
+      mode: battleMode,
+      winner,
+      currentHistory: history,
+    }).then((nextHistory) => {
+      setHistory(nextHistory);
+    });
+  };
+
+  const handleExitArena = () => {
+    setMatchTeams(null);
+    setPvpEvents([]);
+    setActiveTab(activeRoom ? 'lobby' : 'home');
+  };
+
+  const teamSize = battleMode === '1v1' ? 1 : battleMode === '2v2' ? 2 : 5;
+  const activeTeams = matchTeams ?? {
+    player: dealRandomDecks(INITIAL_ROSTER, teamSize),
+    enemy: dealRandomDecks(INITIAL_ROSTER, teamSize),
+  };
+
+  return (
+    <main className="app-shell">
+      <nav className="app-navbar">
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'home' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('home')}
+        >
+          Início
+        </button>
+        {activeRoom && (
+          <button
+            type="button"
+            className={`app-nav-btn ${effectiveTab === 'lobby' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('lobby')}
+          >
+            Lobby ({activeRoom.name})
+          </button>
+        )}
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'decks' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('decks')}
+        >
+          Decks
+        </button>
+        <button
           type="button"
           className={`app-nav-btn ${effectiveTab === 'arena' ? 'is-active' : ''}`}
           onClick={() => {
@@ -207,6 +346,20 @@ export function App() {
           }}
         >
           Arena
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'history' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          Histórico
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'about' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('about')}
+        >
+          Sobre
         </button>
         {isAdmin(profile) && (
           <button
@@ -227,22 +380,20 @@ export function App() {
       </nav>
 
       {effectiveTab === 'home' && (
-        <>
-          <HomeScreen
-            profile={profile}
-            activeRoom={activeRoom}
-            roomsCount={rooms.length}
-            onGoCreateRoom={() => setActiveTab('create-room')}
-            onGoJoinRoom={() => {
-              void fetchRoomsRemoteFirst().then(setRooms);
-              setActiveTab('join-room');
-            }}
-            onGoDecks={() => setActiveTab('decks')}
-            onGoAbout={() => setActiveTab('about')}
-            onOpenLobby={() => setActiveTab('lobby')}
-            onLogout={handleLogout}
-          />
-        </>
+        <HomeScreen
+          profile={profile}
+          activeRoom={activeRoom}
+          roomsCount={rooms.length}
+          onGoCreateRoom={() => setActiveTab('create-room')}
+          onGoJoinRoom={() => {
+            void fetchRoomsRemoteFirst().then(setRooms);
+            setActiveTab('join-room');
+          }}
+          onGoDecks={() => setActiveTab('decks')}
+          onGoAbout={() => setActiveTab('about')}
+          onOpenLobby={() => setActiveTab('lobby')}
+          onLogout={handleLogout}
+        />
       )}
 
       {effectiveTab === 'create-room' && (
@@ -273,23 +424,46 @@ export function App() {
 
         {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
-        {effectiveTab === 'arena' && (() => {
-          const teamSize = battleMode === '1v1' ? 1 : battleMode === '2v2' ? 2 : 5;
-          const activeTeams = matchTeams ?? {
-            player: dealRandomDecks(INITIAL_ROSTER, teamSize),
-            enemy: dealRandomDecks(INITIAL_ROSTER, teamSize),
-          };
-          return (
+        {effectiveTab === 'arena' && (
           <>
-            <div style={{ display: 'flex', gap: 8, margin: '8px 0 12px' }}>
-              <button type="button" onClick={() => setArenaTab('classic')}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '8px 0 12px' }}>
+              <button
+                type="button"
+                className={`app-nav-btn ${arenaTab === 'classic' ? 'is-active' : ''}`}
+                onClick={() => setArenaTab('classic')}
+              >
                 Arena Clássica
               </button>
-              <button type="button" onClick={() => setArenaTab('tazos')}>Tasos (Decks)</button>
-              <button type="button" onClick={() => setArenaTab('culling')}>
+              <button
+                type="button"
+                className={`app-nav-btn ${arenaTab === 'tazos' ? 'is-active' : ''}`}
+                onClick={() => setArenaTab('tazos')}
+              >
+                Tasos (Decks)
+              </button>
+              <button
+                type="button"
+                className={`app-nav-btn ${arenaTab === 'culling' ? 'is-active' : ''}`}
+                onClick={() => setArenaTab('culling')}
+              >
                 Jogo do Abate (Hex)
               </button>
+              <span style={{ opacity: 0.4, margin: '0 4px' }}>|</span>
+              {(['1v1', '2v2', '5v5'] as BattleMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`app-nav-btn ${arenaTab === 'classic' && battleMode === mode ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setArenaTab('classic');
+                    startBattle(mode);
+                  }}
+                >
+                  {mode}
+                </button>
+              ))}
             </div>
+
             {arenaTab === 'tazos' ? (
               <TazosSheet roster={INITIAL_ROSTER} />
             ) : arenaTab === 'culling' ? (
@@ -313,8 +487,7 @@ export function App() {
               />
             )}
           </>
-        );
-        })()}
+        )}
       </Suspense>
 
       {effectiveTab === 'history' && (
