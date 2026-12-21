@@ -63,7 +63,7 @@ export function canMoveOnHex(
   target: HexCoord,
   occupiedKeys: Set<string>
 ): boolean {
-  if (unit.isMarked) return false;
+  if (!isHexAlive(unit) || unit.isMarked) return false;
   if (occupiedKeys.has(hexKey(target))) return false;
   return hexDistance(unit.coord, target) <= unit.moveRange;
 }
@@ -73,6 +73,7 @@ export function canAttackOnHex(
   defender: HexCombatant,
   skillRange: number
 ): boolean {
+  if (!isHexAlive(attacker) || !isHexAlive(defender)) return false;
   if (attacker.characterId === defender.characterId) return false;
   if (attacker.alliedIds.includes(defender.characterId)) return false;
   return hexDistance(attacker.coord, defender.coord) <= skillRange;
@@ -131,4 +132,55 @@ export function buildInitialHexCombatants(
     isMarked: Boolean(p.isMarked),
     alliedIds: [],
   }));
+}
+
+
+export interface HexAttackAction {
+  id: string;
+  label: string;
+  range: number;
+  baseDamage: number;
+  ceCost: number;
+  kokusenBonus: number;
+  requiresMaki?: boolean;
+  requiresYuji?: boolean;
+}
+
+export const HEX_BASIC_ATTACKS: HexAttackAction[] = [
+  { id: 'base-punch', label: 'Soco Base', range: 1, baseDamage: 16, ceCost: 8, kokusenBonus: 0.05 },
+  { id: 'cqc-combo', label: 'Sequ?ncia CQC', range: 1, baseDamage: 22, ceCost: 12, kokusenBonus: 0.1 },
+  { id: 'sweep-lock', label: 'Chave e Queda', range: 1, baseDamage: 19, ceCost: 6, kokusenBonus: 0 },
+  { id: 'divergent-fist', label: 'Punho Divergente', range: 2, baseDamage: 30, ceCost: 14, kokusenBonus: 0.25, requiresYuji: true },
+  { id: 'tosama-slash', label: 'Tosama Grande', range: 2, baseDamage: 46, ceCost: 0, kokusenBonus: 0, requiresMaki: true },
+  { id: 'ranged-feint', label: 'Proje??o ? Dist?ncia', range: 3, baseDamage: 18, ceCost: 15, kokusenBonus: 0 },
+];
+
+export function isHexAlive(unit: Pick<HexCombatant, 'hp'>): boolean {
+  return unit.hp > 0;
+}
+
+export function getHexWinner(combatants: HexCombatant[]): string | null {
+  const alive = combatants.filter(isHexAlive);
+  if (alive.length === 0) return 'Empate (todos ca?ram no Abate)';
+  if (alive.length === 1) return alive[0].name;
+
+  // Se todos os sobreviventes estiverem aliados entre si em uma ?nica panelinha
+  const allMutuallyAllied = alive.every((u) =>
+    alive.filter((o) => o.characterId !== u.characterId).every((o) => u.alliedIds.includes(o.characterId))
+  );
+  if (allMutuallyAllied) {
+    return `Alian?a sobrevivente: ${alive.map((u) => u.name).join(' & ')}`;
+  }
+  return null;
+}
+
+export function getAttacksForHexUnit(unit: Pick<HexCombatant, 'name'>): HexAttackAction[] {
+  const isMaki = /maki/i.test(unit.name);
+  const isYuji = /yuji|itadori/i.test(unit.name);
+  return HEX_BASIC_ATTACKS.filter((atk) => {
+    if (atk.requiresMaki && !isMaki) return false;
+    if (atk.requiresYuji && !isYuji) return false;
+    if (isMaki && atk.ceCost > 0) return false;
+    return true;
+  });
 }

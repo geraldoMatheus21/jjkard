@@ -10,7 +10,11 @@ import {
   canMoveOnHex,
   getHexBoardConfig,
   hexKey,
+  getAttacksForHexUnit,
+  getHexWinner,
+  isHexAlive,
   toggleAlliance,
+  type HexAttackAction,
 } from '../engine/hexArena';
 
 interface HexBoardArenaProps {
@@ -43,10 +47,11 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
     )
   );
   const [selectedId, setSelectedId] = useState<string>(() => combatants[0]?.characterId ?? '');
-  const [skillRange, setSkillRange] = useState<number>(2);
+  const [selectedAttackId, setSelectedAttackId] = useState<string>('base-punch');
   const [logs, setLogs] = useState<string[]>(['Jogo do Abate iniciado: sem times fixos, alian?as livres.']);
 
   const config = useMemo(() => getHexBoardConfig(mode, playerCount), [mode, playerCount]);
+  const winnerLabel = useMemo(() => getHexWinner(combatants), [combatants]);
   const selectedUnit = useMemo(
     () => combatants.find((c) => c.characterId === selectedId) ?? combatants[0],
     [combatants, selectedId]
@@ -86,7 +91,7 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
     const occupant = occupiedMap.get(hexKey(coord));
 
     if (occupant && occupant.characterId !== selectedUnit.characterId) {
-      if (!canAttackOnHex(selectedUnit, occupant, skillRange)) {
+      if (!canAttackOnHex(selectedUnit, occupant, activeAttackRange)) {
         setLogs((prev) => [
           `?? ${selectedUnit.name} n?o pode atacar ${occupant.name} ({occupant.hp}) (aliado ou fora do alcance ${skillRange}).`,
           ...prev,
@@ -114,9 +119,9 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
           return u;
         })
       );
-      onAttackTarget?.(selectedUnit.characterId, occupant.characterId, skillRange);
+      onAttackTarget?.(selectedUnit.characterId, occupant.characterId, activeRange);
       setLogs((prev) => [
-        `${hitKokusen ? '? KOKUSEN! ' : '?? '}${selectedUnit.name} causou ${finalDmg} de dano em ${occupant.name} (alcance ${skillRange}, -${ceCost} EA).`,
+        `${hitKokusen ? '? KOKUSEN! ' : '?? '}${selectedUnit.name} usou ${attackAction.label} em ${occupant.name} (-${finalDmg} HP, -${ceCost} EA)${nextHp === 0 ? ' ? KO!' : ''}.`,
         ...prev,
       ]);
       return;
@@ -192,16 +197,26 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
             </select>
           </label>
         )}
-        <label>
-          Alcance do golpe:
-          <select value={skillRange} onChange={(e) => setSkillRange(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((r) => (
-              <option key={r} value={r}>
-                {r} hex
-              </option>
-            ))}
-          </select>
-        </label>
+        {winnerLabel && (
+        <div className="hex-winner-banner">
+          <strong>?? Fim do Jogo do Abate: {winnerLabel}</strong>
+          <button type="button" onClick={() => resetBoard(mode, playerCount)}>
+            Reiniciar Abate
+          </button>
+        </div>
+      )}
+      {selectedUnit && (
+          <label>
+            Golpe / Alcance:
+            <select value={selectedAttackId} onChange={(e) => setSelectedAttackId(e.target.value)}>
+              {getAttacksForHexUnit(selectedUnit).map((atk) => (
+                <option key={atk.id} value={atk.id}>
+                  {atk.label} ({atk.range} hex ? {atk.baseDamage} dmg)
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {selectedUnit && (
           <button type="button" onClick={handleToggleMark}>
             {selectedUnit.isMarked ? 'Desmarcar pe?a' : 'Marcar pe?a'}
@@ -219,6 +234,9 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
               const occupant = occupiedMap.get(hexKey(coord));
               const reachable =
                 selectedUnit && !occupant && canMoveOnHex(selectedUnit, coord, occupiedKeys);
+              const activeAttackRange = selectedUnit
+                ? (getAttacksForHexUnit(selectedUnit).find((a) => a.id === selectedAttackId)?.range ?? 1)
+                : 1;
               const inAttackRange =
                 selectedUnit &&
                 occupant &&
