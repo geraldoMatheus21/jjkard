@@ -9,24 +9,21 @@ interface PlayerRegistrationProps {
 
 const STORAGE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
 
-export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
-  const [username, setUsername] = useState('');
-  const [selectedCards, setSelectedCards] = useState<string[]>([]);
-  const [storedProfile, setStoredProfile] = useState<PlayerProfile | null>(null);
+function readSavedProfile(): PlayerProfile | null {
+  try {
+    const raw = localStorage.getItem('JJK_CARD_RPG_PLAYER_PROFILE');
+    return raw ? (JSON.parse(raw) as PlayerProfile) : null;
+  } catch {
+    return null;
+  }
+}
 
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      try {
-        const parsed: PlayerProfile = JSON.parse(saved);
-        setStoredProfile(parsed);
-        setUsername(parsed.username);
-        setSelectedCards(parsed.selectedTeamIds || []);
-      } catch (err) {
-        console.error('Falha ao restaurar perfil:', err);
-      }
-    }
-  }, []);
+export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
+  const [username, setUsername] = useState(() => readSavedProfile()?.username ?? '');
+  const [selectedCards, setSelectedCards] = useState<string[]>(() => readSavedProfile()?.selectedTeamIds ?? []);
+  const [storedProfile, setStoredProfile] = useState<PlayerProfile | null>(() => readSavedProfile());
+
+  /* Perfil inicial lido via lazy useState. */
 
   const handleToggleCard = (cardId: string) => {
     if (selectedCards.includes(cardId)) {

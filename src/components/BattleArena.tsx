@@ -6,6 +6,7 @@ import {
   createEmptyBoardSlots,
   equipItemToCharacter,
   executeAttack,
+  pickAiAction,
   grantAlternatingItem,
   modeSlotCap,
   processTurnEnd,
@@ -216,11 +217,9 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const livingEnemies = extractLivingCards(nextEnemySlots);
     const livingPlayers = extractLivingCards(nextPlayerSlots);
 
-    if (livingEnemies.length > 0 && livingPlayers.length > 0) {
-      const aiActor = livingEnemies[Math.floor(Math.random() * livingEnemies.length)];
-      const aiSkill = aiActor.skills[0];
-      const aiTarget = livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
-
+    const aiAction = pickAiAction(livingEnemies, livingPlayers);
+    if (aiAction) {
+      const { actor: aiActor, skill: aiSkill, target: aiTarget } = aiAction;
       if (aiSkill && aiTarget) {
         const aiAttack = executeAttack(aiActor, aiTarget, aiSkill);
         roundLogs.push(...aiAttack.logMessages);
@@ -496,4 +495,5 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 };
 
 export default BattleArena;
+
 

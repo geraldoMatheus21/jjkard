@@ -22,23 +22,7 @@ export const App: React.FC = () => {
   const [enemyTeam, setEnemyTeam] = useState<CharacterCard[]>([]);
   const [history, setHistory] = useState<MatchLogEntry[]>([]);
 
-  useEffect(() => {
-    if (!profile) {
-      setHistory([]);
-      return;
-    }
-    const key = `${HISTORY_KEY_PREFIX}${profile.id}`;
-    const savedHistory = localStorage.getItem(key);
-    if (savedHistory) {
-      try {
-        setHistory(JSON.parse(savedHistory));
-      } catch (err) {
-        console.error('Falha ao carregar histórico:', err);
-      }
-    } else {
-      setHistory([]);
-    }
-  }, [profile]);
+  /* Hist?rico sincronizado nos eventos de perfil. */
 
   const persistProfile = (next: PlayerProfile) => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
@@ -136,6 +120,12 @@ export const App: React.FC = () => {
       <PlayerRegistration
         onProfileReady={(p) => {
           setProfile(p);
+          const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${p.id}`);
+          if (raw) {
+            try { setHistory(JSON.parse(raw)); } catch { setHistory([]); }
+          } else {
+            setHistory([]);
+          }
           setActiveTab('roster');
         }}
       />
@@ -257,3 +247,4 @@ export const App: React.FC = () => {
 };
 
 export default App;
+

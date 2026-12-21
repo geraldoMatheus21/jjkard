@@ -91,7 +91,7 @@ export function executeAttack(
   }
 
   const afterDefense = Math.max(5, baseDamage - Math.round(currentDefender.defense * 0.4));
-  let mitigatedDamage = afterDefense;
+  let mitigatedDamage = 0;
   let absorbedByCe = 0;
 
   if (currentDefender.usesCeMitigation && currentDefender.currentCe > 0) {
@@ -262,4 +262,19 @@ export function equipItemToCharacter(
     updatedInventory: inventory.filter((i) => i.id !== itemId),
     message: `${target.name} equipou ${item.name} (${item.effectSummary}).`,
   };
+}
+
+export function pickAiAction(
+  enemies: CharacterCard[],
+  players: CharacterCard[],
+  roll: number = Math.random()
+): { actor: CharacterCard; skill: CharacterCard['skills'][number]; target: CharacterCard } | null {
+  if (enemies.length === 0 || players.length === 0) return null;
+  const actorIdx = Math.floor(roll * enemies.length) % enemies.length;
+  const targetIdx = Math.floor(((roll * 7) % 1) * players.length) % players.length;
+  const actor = enemies[actorIdx];
+  const target = players[targetIdx];
+  const skill = actor?.skills[0];
+  if (!actor || !target || !skill) return null;
+  return { actor, skill, target };
 }
