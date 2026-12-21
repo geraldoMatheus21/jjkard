@@ -173,29 +173,17 @@ export function App() {
           className={`app-nav-btn ${activeTab === 'home' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('home')}
         >
-          Início
+          In?cio
         </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${activeTab === 'create-room' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('create-room')}
-        >
-          Criar Sala
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${activeTab === 'join-room' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('join-room')}
-        >
-          Entrar em Sala
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${activeTab === 'lobby' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('lobby')}
-        >
-          Lobby
-        </button>
+        {activeRoom && (
+          <button
+            type="button"
+            className={`app-nav-btn ${activeTab === 'lobby' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('lobby')}
+          >
+            Lobby ({activeRoom.name})
+          </button>
+        )}
         <button
           type="button"
           className={`app-nav-btn ${activeTab === 'decks' ? 'is-active' : ''}`}
@@ -208,7 +196,7 @@ export function App() {
           className={`app-nav-btn ${activeTab === 'history' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('history')}
         >
-          Histórico
+          Hist?rico
         </button>
         <button
           type="button"
