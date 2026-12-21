@@ -1,6 +1,6 @@
-import { ITEM_CARDS } from './data/itemCards';
+import { ITEM_CARDS, attachOwnerItems } from './data/itemCards';
 import { ItemsTab } from './components/ItemsTab';
- import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
@@ -65,16 +65,7 @@ interface FrozenMatchTeams {
   enemy: CharacterCard[];
 }
 
-export 
-): T[] =>
-  entries.map((entry) => {
-    const ownerId = entry.card?.id ?? entry.id ?? '';
-    const carried = getItemsForOwner(ownerId);
-    return carried.length > 0 ? { ...entry, items: carried } : entry;
-  });
-
-function App() {
-  void getItemsForOwner;
+export function App() {
   const isAdmin = (candidate: PlayerProfile) =>
     candidate.role === 'admin' ||
     (!isSupabaseConfigured &&
@@ -190,8 +181,6 @@ function App() {
             setActiveTab('home');
           }}
         />
-      
-        {activeTab === 'itens' && <ItemsTab items={ITEM_CARDS} />}
       </main>
     );
   }
@@ -349,7 +338,13 @@ function App() {
         >
           Decks
         </button>
-          <button type="button" className="app-nav-btn" onClick={() => setActiveTab('itens')}>Itens</button>
+          <button
+            type="button"
+            className={`app-nav-btn ${effectiveTab === 'itens' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('itens')}
+          >
+            Itens
+          </button>
         <button
           type="button"
           className={`app-nav-btn ${effectiveTab === 'arena' ? 'is-active' : ''}`}
@@ -438,7 +433,7 @@ function App() {
           />
         )}
 
-        {effectiveTab === 'itens' ? <ItemsTab items={ITEM_CARDS} /> : effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
+        {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
         {effectiveTab === 'arena' && (
           <>
