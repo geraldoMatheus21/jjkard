@@ -10,6 +10,9 @@ export interface HexCoord {
 export interface HexCombatant {
   characterId: string;
   name: string;
+  hp: number;
+  ce: number;
+  attack: number;
   coord: HexCoord;
   moveRange: number;
   isMarked: boolean;
@@ -95,7 +98,15 @@ export function toggleAlliance(
 }
 
 export function buildInitialHexCombatants(
-  players: Array<{ id: string; name: string; moveRange?: number; isMarked?: boolean }>,
+  players: Array<{
+    id: string;
+    name: string;
+    hp?: number;
+    ce?: number;
+    attack?: number;
+    moveRange?: number;
+    isMarked?: boolean;
+  }>,
   mode: ArenaMode
 ): HexCombatant[] {
   const capped = players.slice(0, mode === 'culling-game' ? 6 : getHexBoardConfig(mode, players.length).maxPlayers);
@@ -112,6 +123,9 @@ export function buildInitialHexCombatants(
   return capped.map((p, idx) => ({
     characterId: p.id,
     name: p.name,
+    hp: p.hp ?? 100,
+    ce: p.ce ?? 50,
+    attack: p.attack ?? 20,
     coord: anchors[idx] ?? { r: 0, c: 0 },
     moveRange: p.moveRange ?? 2,
     isMarked: Boolean(p.isMarked),

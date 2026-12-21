@@ -32,7 +32,13 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
   const [playerCount, setPlayerCount] = useState<number>(6);
   const [combatants, setCombatants] = useState<HexCombatant[]>(() =>
     buildInitialHexCombatants(
-      roster.slice(0, 6).map((c) => ({ id: c.id, name: c.name })),
+      roster.slice(0, 6).map((c) => ({
+        id: c.id,
+        name: c.name,
+        hp: c.currentHp,
+        ce: c.currentCe,
+        attack: c.attack,
+      })),
       'culling-game'
     )
   );
@@ -59,7 +65,13 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
   const resetBoard = (nextMode: ArenaMode, nextCount: number) => {
     const slice = roster.slice(0, nextMode === 'culling-game' ? nextCount : getHexBoardConfig(nextMode, nextCount).maxPlayers);
     const nextUnits = buildInitialHexCombatants(
-      slice.map((c) => ({ id: c.id, name: c.name })),
+      slice.map((c) => ({
+        id: c.id,
+        name: c.name,
+        hp: c.currentHp,
+        ce: c.currentCe,
+        attack: c.attack,
+      })),
       nextMode
     );
     setMode(nextMode);
@@ -85,7 +97,9 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
       const isMaki = /maki/i.test(selectedUnit.name);
       const ceCost = isMaki ? 0 : Math.min(selectedUnit.ce, 10);
       const kokusenChance = isYuji ? 0.6 : isMaki ? 0 : 0.25;
-      const hitKokusen = Math.random() < kokusenChance;
+      const random = new Uint32Array(1);
+      window.crypto.getRandomValues(random);
+      const hitKokusen = random[0] / 4294967296 < kokusenChance;
       const rawDmg = selectedUnit.attack + (ceCost > 0 ? 8 : 0);
       const finalDmg = hitKokusen ? Math.round(rawDmg * 2.5) : rawDmg;
 
