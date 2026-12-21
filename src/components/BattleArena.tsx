@@ -576,8 +576,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                             ZONA ({card.zoneTurnsRemaining ?? 2}r)
                           </span>
                         )}
-                        {card.equippedItems.length > 0 && (
-                          <span className="arena-tag-badge">Itens: {card.equippedItems.length}</span>
+                        {(card.equippedItems?.length ?? 0) > 0 && (
+                          <span className="arena-tag-badge">Itens: {card.equippedItems?.length ?? 0}</span>
                         )}
                       </div>
                     </>
@@ -668,7 +668,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   subBadgeTop={expandedDeck.card.attack}
                   subBadgeBottom={expandedDeck.card.defense}
                   pipsCount={3}
-                  imageUrl={expandedDeck.card.imageUrl}
+                  imageUrl={expandedDeck.card.imageUrl ?? expandedDeck.card.avatarUrl}
                   artInitials={expandedDeck.card.name.slice(0, 2).toUpperCase()}
                   artSubtitle={expandedDeck.card.affiliation}
                   accentColor={expandedSheet.team === 'player' ? '#3b82f6' : '#ef4444'}
@@ -724,7 +724,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                           subBadgeTop={skill.damage}
                           subBadgeBottom={remaining ? `${remaining} CD` : `${technique?.cooldownMax ?? 1} CD`}
                           pipsCount={skill.isKokusenEligible ? 5 : 3}
-                          imageUrl={skill.imageUrl}
+                          imageUrl={skill.imageUrl ?? skill.cardImageUrl ?? expandedDeck.card.imageUrl ?? expandedDeck.card.avatarUrl}
                           artInitials={skill.name.slice(0, 2).toUpperCase()}
                           artSubtitle={expandedDeck.card.name}
                           accentColor={expandedSheet.team === 'player' ? '#3b82f6' : '#ef4444'}
@@ -770,7 +770,6 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                           subBadgeTop={item.slotType}
                           subBadgeBottom="EQUIPAR"
                           pipsCount={1}
-                          imageUrl={item.imageUrl}
                           artInitials={item.name.slice(0, 2).toUpperCase()}
                           artSubtitle={expandedDeck.card.name}
                           accentColor="#facc15"

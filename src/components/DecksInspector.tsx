@@ -80,9 +80,9 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
                 HP {character.currentHp}/{character.maxHp} · EA {character.currentCe}/{character.maxCe}
               </p>
               <p className="arena-slot-stats">Clique para ver deck ({character.skills.length} habilidades)</p>
-              {character.equippedItems.length > 0 && (
+              {(character.equippedItems?.length ?? 0) > 0 && (
                 <div className="arena-slot-badges">
-                  <span className="arena-tag-badge">Itens: {character.equippedItems.length}</span>
+                  <span className="arena-tag-badge">Itens: {character.equippedItems?.length ?? 0}</span>
                 </div>
               )}
             </button>
@@ -179,7 +179,7 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
                       description: skill.description,
                     })}
                     pipsCount={skill.isKokusenEligible ? 5 : 3}
-                    imageUrl={skill.imageUrl}
+                    imageUrl={skill.imageUrl ?? skill.cardImageUrl ?? selectedCharacter.imageUrl ?? selectedCharacter.avatarUrl}
                     artInitials={skill.name.slice(0, 2).toUpperCase()}
                     artSubtitle={selectedCharacter.name}
                     accentColor={teamColor}

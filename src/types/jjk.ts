@@ -1,88 +1,89 @@
-﻿export type BattleMode = '1v1' | '2v2' | '5v5';
+export type Grade = '4' | '3' | 'Semi-2' | '2' | 'Semi-1' | '1' | 'Especial' | 'Restrição';
 
 export type Affiliation = 'Tokyo' | 'Kyoto' | 'Maldicao' | 'Feto Amaldicoado';
 
-export type CardKind = 'character' | 'technique' | 'equipment';
-
-export interface DeckActionCard {
+export interface CardSkill {
   id: string;
-  ownerId: string; // ID do personagem dono ou 'universal'
-  ownerName: string;
   name: string;
-  kind: 'technique' | 'equipment';
-  imageUrl?: string; // Espaço para arte/imagem da carta de golpe ou equipamento
   ceCost: number;
   damage: number;
   heal?: number;
-  isKokusenEligible: boolean;
-  accentColor: string;
   description: string;
+  isKokusenEligible?: boolean;
+  cardImageUrl?: string;
+  imageUrl?: string;
 }
 
 export interface BoardItem {
   id: string;
   name: string;
   slotType: 'talisman' | 'consumable' | 'relic';
-  imageUrl?: string;
   effectSummary: string;
+  imageUrl?: string;
 }
 
-export interface Skill {
-  id: string;
-  name: string;
-  ceCost: number;
-  damage: number;
-  heal?: number;
-  imageUrl?: string; // Espaço para arte do golpe ao gerar carta do deck
-  isKokusenEligible: boolean;
-  description: string;
+export interface BoardSlot {
+  index: number;
+  occupant: CharacterCard | null;
+  deployedAtTurn: number | null;
 }
-
-export type CardSkill = Skill;
 
 export interface CharacterCard {
-  zoneTurnsRemaining?: number;
-  domainBurnoutTurns?: number;
   id: string;
   name: string;
-  grade: string;
-  affiliation: Affiliation | string;
-  accentColor?: string;
-  imageUrl?: string; // Espaço para retrato/arte do personagem
+  subtitle?: string;
+  grade: Grade;
+  affiliation: Affiliation;
+  avatarUrl: string;
+  imageUrl?: string;
   maxHp: number;
   currentHp: number;
   maxCe: number;
   currentCe: number;
   attack: number;
   defense: number;
-  control: number;
-  specialDefense: number;
-  usesCeMitigation: boolean;
+  control?: number;
+  specialDefense?: number;
+  equippedItems?: BoardItem[];
+  archetype?: string;
+  zoneTurnsRemaining?: number;
+  usesCeMitigation?: boolean;
+  skills: CardSkill[];
   inTheZone: boolean;
   kokusenCooldownTurns: number;
   utahimeChantTurns: number;
   isChantingUtahime: boolean;
   chosoBloodRageBonus: number;
-  equippedItems: BoardItem[];
   statusEffects: string[];
-  skills: Skill[];
 }
 
-export interface BoardSlot {
-  index: 0 | 1 | 2 | 3 | 4;
-  occupant: CharacterCard | null;
-  deployedAtTurn: number | null;
+export interface DeckActionCard {
+  id: string;
+  ownerId: string;
+  ownerName: string;
+  name: string;
+  kind: 'technique' | 'equipment';
+  imageUrl?: string;
+  ceCost: number;
+  damage: number;
+  heal?: number;
+  isKokusenEligible?: boolean;
+  accentColor: string;
+  description: string;
 }
 
 export interface PlayerProfile {
   id: string;
   username: string;
+  role: 'admin' | 'player';
+  createdAt?: string;
   avatarUrl?: string;
   profileAccent?: string;
-  createdAt?: string;
-  role?: 'player' | 'admin';
-  selectedTeamIds: string[];
-  selectedDeckCardIds?: string[];
+  banned?: boolean;
   victories: number;
   defeats: number;
+  selectedTeamIds: string[];
+  selectedDeckCardIds?: string[];
 }
+
+export type BattleMode = '1v1' | '2v2' | '5v5';

@@ -101,7 +101,7 @@ export function executeAttack(
   let absorbedByCe = 0;
 
   if (currentDefender.usesCeMitigation && currentDefender.currentCe > 0) {
-    mitigatedDamage = computeControlMitigation(currentDefender.control, afterDefense);
+    mitigatedDamage = computeControlMitigation(currentDefender.control ?? 0, afterDefense);
     const wantedCeDrain = Math.max(0, afterDefense - mitigatedDamage);
     absorbedByCe = Math.min(currentDefender.currentCe, wantedCeDrain);
     const unabsorbedCe = wantedCeDrain - absorbedByCe;
@@ -109,7 +109,7 @@ export function executeAttack(
     currentDefender.currentCe = Math.max(0, currentDefender.currentCe - absorbedByCe);
     mitigatedDamage = Math.max(5, mitigatedDamage + unabsorbedCe);
   } else {
-    const specialReduction = Math.min(0.65, Math.max(0, currentDefender.specialDefense * 0.015));
+    const specialReduction = Math.min(0.65, Math.max(0, (currentDefender.specialDefense ?? 0) * 0.015));
     mitigatedDamage = Math.max(5, Math.round(afterDefense * (1 - specialReduction)));
   }
 
@@ -120,8 +120,8 @@ export function executeAttack(
 
   logs.push(
     currentDefender.usesCeMitigation
-      ? `${currentAttacker.name} usou ${skill.name} em ${currentDefender.name}: -${mitigatedDamage} HP e -${absorbedByCe} EA (controle ${currentDefender.control}).`
-      : `${currentAttacker.name} usou ${skill.name} em ${currentDefender.name}: -${mitigatedDamage} HP (defesa especial ${currentDefender.specialDefense}).`
+      ? `${currentAttacker.name} usou ${skill.name} em ${currentDefender.name}: -${mitigatedDamage} HP e -${absorbedByCe} EA (controle ${currentDefender.control ?? 0}).`
+      : `${currentAttacker.name} usou ${skill.name} em ${currentDefender.name}: -${mitigatedDamage} HP (defesa especial ${currentDefender.specialDefense ?? 0}).`
   );
 
   if (currentDefender.currentHp === 0) {
@@ -259,10 +259,10 @@ export function equipItemToCharacter(
     const bonusDefense = item.slotType === 'relic' ? 4 : 0;
     return {
       ...c,
-      control: c.control + bonusControl,
+      control: (c.control ?? 0) + bonusControl,
       defense: c.defense + bonusDefense,
       currentCe: Math.min(c.maxCe, c.currentCe + bonusCe),
-      equippedItems: [...c.equippedItems, item],
+      equippedItems: [...(c.equippedItems ?? []), item],
     };
   });
 
@@ -364,14 +364,15 @@ export function ensureUniversalCombatLoadout(card: CharacterCard): CharacterCard
     ...card.skills,
   ];
 
-  const hasTosama = card.equippedItems.some(
+  const equippedItemsBase = card.equippedItems ?? [];
+  const hasTosama = equippedItemsBase.some(
     (item) => item.id === MAKI_SOUL_SPLIT_KATANA.id || /tosama|alma dividida|split.?soul/i.test(item.name)
   );
 
   const equippedItems =
     isMaki && !hasTosama
-      ? [MAKI_SOUL_SPLIT_KATANA, ...card.equippedItems]
-      : card.equippedItems;
+      ? [MAKI_SOUL_SPLIT_KATANA, ...equippedItemsBase]
+      : equippedItemsBase;
 
   return {
     ...card,

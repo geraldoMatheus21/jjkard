@@ -38,7 +38,7 @@ export function buildDeckFromTeam(team: CharacterCard[]): DeckActionCard[] {
         ownerName: card.name,
         name: skill.name,
         kind: 'technique',
-        imageUrl: skill.imageUrl ?? card.imageUrl,
+        imageUrl: skill.imageUrl ?? skill.cardImageUrl ?? card.imageUrl ?? card.avatarUrl,
         ceCost: skill.ceCost,
         damage: skill.damage,
         heal: skill.heal,
