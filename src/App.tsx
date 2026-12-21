@@ -65,6 +65,7 @@ interface FrozenMatchTeams {
 }
 
 export function App() {
+  void getItemsForOwner;
   const isAdmin = (candidate: PlayerProfile) =>
     candidate.role === 'admin' ||
     (!isSupabaseConfigured &&
@@ -180,6 +181,8 @@ export function App() {
             setActiveTab('home');
           }}
         />
+      
+        {activeTab === 'itens' && <ItemsTab items={ITEM_CARDS} />}
       </main>
     );
   }
@@ -337,6 +340,7 @@ export function App() {
         >
           Decks
         </button>
+          <button type="button" className="app-nav-btn" onClick={() => setActiveTab('itens')}>Itens</button>
         <button
           type="button"
           className={`app-nav-btn ${effectiveTab === 'arena' ? 'is-active' : ''}`}
