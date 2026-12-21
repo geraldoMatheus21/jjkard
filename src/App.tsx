@@ -2,7 +2,7 @@
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
-import { InviteGeneratorCard } from './components/InviteGeneratorCard';
+import { AdminSaasPanel } from './components/AdminSaasPanel';
 import { renewActiveTokenIfNeeded, saveActiveTokenSession } from './engine/inviteStore';
 import {
   AboutScreen,
@@ -51,7 +51,8 @@ type ActiveTab =
   | 'decks'
   | 'arena'
   | 'history'
-  | 'about';
+  | 'about'
+  | 'admin';
 
 interface FrozenMatchTeams {
   player: CharacterCard[];
@@ -311,6 +312,18 @@ export function App() {
         >
           Sobre
         </button>
+        {(profile.role === 'admin' ||
+          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+            profile.username.toLowerCase().includes(tag)
+          )) && (
+          <button
+            type="button"
+            className={`app-nav-btn ${effectiveTab === 'admin' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('admin')}
+          >
+            Painel ADM
+          </button>
+        )}
         <button
           type="button"
           className="app-nav-btn"
@@ -336,11 +349,14 @@ export function App() {
             onOpenLobby={() => setActiveTab('lobby')}
             onLogout={handleLogout}
           />
-          {['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
-            profile.username.toLowerCase().includes(tag)
-          ) && <InviteGeneratorCard creatorUsername={profile.username} />}
         </>
       )}
+
+      {effectiveTab === 'admin' &&
+        (profile.role === 'admin' ||
+          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+            profile.username.toLowerCase().includes(tag)
+          )) && <AdminSaasPanel adminUsername={profile.username} />}
 
       {effectiveTab === 'create-room' && (
         <CreateRoomScreen

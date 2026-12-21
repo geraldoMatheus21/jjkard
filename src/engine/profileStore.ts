@@ -60,6 +60,8 @@ export async function syncPlayerProfile(profile: PlayerProfile): Promise<PlayerP
   const synced: PlayerProfile = {
     id: String(data.id),
     username: String(data.username),
+    createdAt: profile.createdAt,
+    role: profile.role,
     selectedTeamIds: Array.isArray(data.selected_team_ids) ? (data.selected_team_ids as string[]) : profile.selectedTeamIds,
     selectedDeckCardIds: Array.isArray(data.selected_deck_card_ids)
       ? (data.selected_deck_card_ids as string[])

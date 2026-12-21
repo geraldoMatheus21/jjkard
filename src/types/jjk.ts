@@ -78,6 +78,7 @@ export interface PlayerProfile {
   avatarUrl?: string;
   profileAccent?: string;
   createdAt?: string;
+  role?: 'player' | 'admin';
   selectedTeamIds: string[];
   selectedDeckCardIds?: string[];
   victories: number;

@@ -1,75 +1,52 @@
-# React + TypeScript + Vite
+# Jujutsu Cards
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Jogo de cartas estratégico inspirado em Jujutsu Kaisen, desenvolvido com React, TypeScript e Vite. Inclui criação de perfil, convites temporários, salas, decks, partidas PvP/PvE e painel administrativo SaaS.
 
-Currently, two official plugins are available:
+## Requisitos
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 20 ou superior
+- npm
+- Opcional: projeto Supabase para autenticação e dados remotos
 
-## React Compiler
+## Instalação
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Para gerar a versão de produção:
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run build
 ```
+
+## Configuração do Supabase
+
+Configure as variáveis usadas pelo projeto (consulte `src/lib/supabase.ts`) e execute `supabase/schema.sql` no projeto Supabase. A Edge Function de envio de convites deve estar publicada quando o envio automático por e-mail estiver ativo.
+
+## Perfis de acesso na tela de login
+
+A tela de login oferece os modos:
+
+- **Jogador:** credenciais exibidas e aplicadas ao selecionar o modo Jogador.
+- **ADM:** credenciais exibidas e aplicadas ao selecionar o modo ADM.
+
+As credenciais locais de demonstração são apenas para ambientes sem Supabase configurado. Em produção, cadastre contas reais no provedor de autenticação e restrinja funções administrativas no backend.
+
+## Painel administrativo
+
+O painel **Painel ADM** é exibido apenas para perfis administradores. Ele possui:
+
+- **Visão geral**
+- **Aprovação de contas**: solicitações pendentes, aprovadas e recusadas
+- **Convites**: geração em lote e reenvio de códigos de 24 horas
+
+## Scripts
+
+- `npm run dev` — inicia o servidor de desenvolvimento
+- `npm run build` — valida TypeScript e gera a build
+- `npm run lint` — executa o ESLint
+- `npm run preview` — inicia a build localmente
+
+Consulte [MANUAL_DO_JOGO.md](./MANUAL_DO_JOGO.md) para instruções de uso.

@@ -474,3 +474,27 @@ export async function approveInviteRequest(
     emailError: created.emailError,
   };
 }
+
+export async function rejectInviteRequest(
+  requestId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from('invite_requests')
+      .update({
+        status: 'rejected',
+        resolved_at: new Date().toISOString(),
+      })
+      .eq('id', requestId);
+
+    if (error) {
+      return { ok: false, error: `Erro ao recusar solicita??o: ${error.message}` };
+    }
+  }
+
+  const nextLocal = readLocalRequests().map((r) =>
+    r.id === requestId ? { ...r, status: 'rejected' as const } : r
+  );
+  saveLocalRequests(nextLocal);
+  return { ok: true };
+}

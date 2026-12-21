@@ -4,6 +4,7 @@ import {
   createBatchInviteCodes,
   listInviteCodes,
   listInviteRequests,
+  rejectInviteRequest,
   sendInviteCodeEmail,
   type InviteCodeRecord,
   type InviteRequestRecord,
@@ -11,26 +12,47 @@ import {
 
 interface InviteGeneratorCardProps {
   creatorUsername: string;
+  view?: 'all' | 'requests' | 'invites';
 }
 
-export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creatorUsername }) => {
+type RequestTab = 'pending' | 'approved' | 'rejected';
+
+export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({
+  creatorUsername,
+  view = 'all',
+}) => {
   const [invites, setInvites] = useState<InviteCodeRecord[]>([]);
   const [requests, setRequests] = useState<InviteRequestRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<RequestTab>('pending');
   const [emailListInput, setEmailListInput] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
+  const loadAll = async () => {
+    const [codes, reqs] = await Promise.all([listInviteCodes(), listInviteRequests()]);
+    setInvites(codes);
+    setRequests(reqs);
+    setNowMs(Date.now());
+  };
+
   useEffect(() => {
-    void Promise.all([listInviteCodes(), listInviteRequests()]).then(([codes, reqs]) => {
-      setInvites(codes);
-      setRequests(reqs);
-      setNowMs(Date.now());
-    });
+    void loadAll();
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  const handleRefresh = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await loadAll();
+      setStatusMessage('Lista de solicitações e convites atualizada.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleBatchSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,10 +82,12 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
       const failedCount = results.filter((r) => !r.ok).length;
 
       const summaryParts: string[] = [];
-      if (sentCount > 0) summaryParts.push(`✅ ${sentCount} convite(s) gerado(s) e enviado(s) por e-mail (validade 24h)`);
+      if (sentCount > 0) summaryParts.push(`✅ ${sentCount} convite(s) enviado(s) por e-mail (24h)`);
       if (createdOnlyCount > 0) {
         const firstErr = results.find((r) => r.ok && !r.emailSent)?.error;
-        summaryParts.push(`⚠️ ${createdOnlyCount} código(s) criado(s) sem disparo automático (${firstErr ?? 'verifique Edge Function'})`);
+        summaryParts.push(
+          `⚠️ ${createdOnlyCount} código(s) criado(s) sem envio automático (${firstErr ?? 'verifique Edge Function'})`
+        );
       }
       if (failedCount > 0) summaryParts.push(`❌ ${failedCount} falha(s)`);
 
@@ -87,7 +111,9 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
       if (dispatch.sent) {
         setStatusMessage(`✅ Código ${inv.code} reenviado para ${inv.allowedEmail}!`);
       } else {
-        setError(`Falha ao reenviar para ${inv.allowedEmail}: ${dispatch.error ?? 'verifique Edge Function'}`);
+        setError(
+          `Falha ao reenviar para ${inv.allowedEmail}: ${dispatch.error ?? 'verifique Edge Function'}`
+        );
       }
     } finally {
       setBusy(false);
@@ -123,56 +149,150 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
     }
   };
 
-  const pendingRequests = requests.filter((r) => r.status === 'pending');
+  const handleRejectRequest = async (req: InviteRequestRecord) => {
+    setError(null);
+    setStatusMessage(null);
+    setBusy(true);
+    try {
+      const res = await rejectInviteRequest(req.id);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setRequests((prev) =>
+        prev.map((item) => (item.id === req.id ? { ...item, status: 'rejected' } : item))
+      );
+      setStatusMessage(`Solicitação de ${req.requesterEmail} marcada como recusada.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pendingCount = requests.filter((r) => r.status === 'pending').length;
+  const approvedCount = requests.filter((r) => r.status === 'approved').length;
+  const rejectedCount = requests.filter((r) => r.status === 'rejected').length;
+  const visibleRequests = requests.filter((r) => r.status === activeTab);
 
   return (
-    <section className="portal-card" style={{ marginTop: 16 }}>
-      <div>
-        <span className="portal-eyebrow">BETA FECHADO · TOKEN 24H COM RENOVAÇÃO ONLINE</span>
-        <h3 style={{ margin: '4px 0' }}>Gerar e Enviar Convites por E-mail</h3>
-        <p className="portal-muted" style={{ margin: 0 }}>
-          Cole uma lista de e-mails (um por linha ou separados por vírgula). Cada token dura 24h e renova sozinho se o jogador estiver online no vencimento.
-        </p>
+    <section
+      className="portal-card"
+      style={{
+        marginTop: 16,
+        border: '1px solid rgba(250, 204, 21, 0.45)',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <span className="portal-eyebrow">ADMIN · CONVITES & APROVAÇÕES</span>
+          <h3 style={{ margin: '4px 0' }}>
+            {view === 'requests'
+              ? 'Aprovação de contas'
+              : view === 'invites'
+                ? 'Gestão de convites (24h)'
+                : 'Painel de Solicitações e Convites (24h)'}
+          </h3>
+          <p className="portal-muted" style={{ margin: 0 }}>
+            {view === 'requests'
+              ? 'Aprove ou recuse solicitações de acesso à conta.'
+              : view === 'invites'
+                ? 'Envie códigos em lote por e-mail.'
+                : 'Aprove ou recuse pedidos feitos na tela inicial e envie códigos em lote por e-mail.'}
+          </p>
+        </div>
+        <button type="button" className="portal-btn" disabled={busy} onClick={() => void handleRefresh()}>
+          {busy ? 'Atualizando...' : 'Atualizar Lista'}
+        </button>
       </div>
 
-      {pendingRequests.length > 0 && (
-        <div style={{ marginTop: 12 }}>
-          <strong style={{ color: '#facc15' }}>
-            Solicitações Pendentes ({pendingRequests.length})
-          </strong>
-          <ul className="portal-about-list" style={{ marginTop: 8 }}>
-            {pendingRequests.map((req) => (
+      {view !== 'invites' && (
+      <div
+        style={{
+          marginTop: 14,
+          padding: 12,
+          borderRadius: 10,
+          background: 'rgba(15, 23, 42, 0.65)',
+          border: '1px solid rgba(148, 163, 184, 0.25)',
+        }}
+      >
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <button
+            type="button"
+            className={`portal-btn ${activeTab === 'pending' ? 'portal-btn--primary' : ''}`}
+            onClick={() => setActiveTab('pending')}
+          >
+            Pendentes ({pendingCount})
+          </button>
+          <button
+            type="button"
+            className={`portal-btn ${activeTab === 'approved' ? 'portal-btn--primary' : ''}`}
+            onClick={() => setActiveTab('approved')}
+          >
+            Aprovados ({approvedCount})
+          </button>
+          <button
+            type="button"
+            className={`portal-btn ${activeTab === 'rejected' ? 'portal-btn--primary' : ''}`}
+            onClick={() => setActiveTab('rejected')}
+          >
+            Recusados ({rejectedCount})
+          </button>
+        </div>
+
+        {visibleRequests.length === 0 ? (
+          <p className="portal-muted" style={{ margin: 0 }}>
+            {activeTab === 'pending' && 'Nenhuma solicitação pendente no momento.'}
+            {activeTab === 'approved' && 'Nenhuma solicitação aprovada ainda.'}
+            {activeTab === 'rejected' && 'Nenhuma solicitação recusada.'}
+          </p>
+        ) : (
+          <ul className="portal-about-list" style={{ margin: 0 }}>
+            {visibleRequests.map((req) => (
               <li
                 key={req.id}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}
               >
                 <span>
                   <strong>{req.requesterName}</strong> · {req.requesterEmail}
+                  {req.issuedCode ? ` · Código: ${req.issuedCode}` : ''}
                 </span>
-                <button
-                  type="button"
-                  className="portal-btn portal-btn--primary"
-                  disabled={busy}
-                  onClick={() => handleApproveRequest(req)}
-                >
-                  Aprovar e Enviar E-mail
-                </button>
+                {req.status === 'pending' && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="portal-btn portal-btn--primary"
+                      disabled={busy}
+                      onClick={() => void handleApproveRequest(req)}
+                    >
+                      Aprovar e Enviar E-mail
+                    </button>
+                    <button
+                      type="button"
+                      className="portal-btn"
+                      disabled={busy}
+                      onClick={() => void handleRejectRequest(req)}
+                    >
+                      Recusar
+                    </button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>
-        </div>
+        )}
+      </div>
       )}
 
+      {view !== 'requests' && (
       <form
         onSubmit={handleBatchSend}
-        style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}
+        style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}
       >
         <textarea
           className="arena-enemy-select"
           rows={3}
           value={emailListInput}
           onChange={(e) => setEmailListInput(e.target.value)}
-          placeholder={"amigo1@email.com\namigo2@email.com, amigo3@email.com"}
+          placeholder={'amigo1@email.com\namigo2@email.com, amigo3@email.com'}
           required
         />
 
@@ -185,6 +305,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
           {busy ? 'Gerando e enviando...' : 'Gerar Tokens (24h) e Enviar por E-mail'}
         </button>
       </form>
+      )}
 
       {error && <p className="portal-error" style={{ marginTop: 8 }}>{error}</p>}
       {statusMessage && (
@@ -193,7 +314,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
         </p>
       )}
 
-      {invites.length > 0 && (
+      {view !== 'requests' && invites.length > 0 && (
         <ul className="portal-about-list" style={{ marginTop: 12 }}>
           {invites.slice(0, 12).map((inv) => {
             const isExpired = nowMs !== null && new Date(inv.expiresAt).getTime() <= nowMs;
@@ -222,7 +343,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
                     type="button"
                     className="portal-btn"
                     disabled={busy}
-                    onClick={() => handleResend(inv)}
+                    onClick={() => void handleResend(inv)}
                   >
                     Reenviar E-mail
                   </button>

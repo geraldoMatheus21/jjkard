@@ -23,6 +23,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
+  const [loginRole, setLoginRole] = useState<'player' | 'admin'>('player');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -100,6 +101,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         const fallbackProfile: PlayerProfile = {
           id: `local-${cleanEmail}`,
           username: cleanUser,
+          role: isMaster ? 'admin' : 'player',
           selectedTeamIds: [],
           selectedDeckCardIds: [],
           victories: 0,
@@ -131,6 +133,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         const synced = await syncPlayerProfile({
           id: data.user.id,
           username: cleanUser,
+          role: isMaster ? 'admin' : 'player',
           selectedTeamIds: [],
           selectedDeckCardIds: [],
           victories: 0,
@@ -162,12 +165,13 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
       const profile: PlayerProfile = local ?? {
         id: `local-${cleanEmail}`,
         username: fallbackUser,
+        role: loginRole,
         selectedTeamIds: [],
         selectedDeckCardIds: [],
         victories: 0,
         defeats: 0,
       };
-      const synced = await syncPlayerProfile(profile);
+      const synced = await syncPlayerProfile({ ...profile, role: loginRole });
       onProfileReady(synced);
       return;
     }
@@ -199,6 +203,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         ? {
             id: String(existing.id),
             username: String(existing.username),
+            role: loginRole,
             selectedTeamIds: Array.isArray(existing.selected_team_ids)
               ? (existing.selected_team_ids as string[])
               : [],
@@ -211,6 +216,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         : {
             id: data.user.id,
             username: metaUsername,
+            role: loginRole,
             selectedTeamIds: [],
             selectedDeckCardIds: [],
             victories: 0,
@@ -388,13 +394,40 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
 
       {step === 'login' && (
         <form className="portal-form" onSubmit={handleLogin}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <button
+              type="button"
+              className={`portal-btn ${loginRole === 'player' ? 'portal-btn--primary' : ''}`}
+              onClick={() => {
+                setLoginRole('player');
+                setEmail('jogador@jjkcards.com');
+                setPassword('jogador123');
+                setError(null);
+              }}
+            >
+              Jogador
+            </button>
+            <button
+              type="button"
+              className={`portal-btn ${loginRole === 'admin' ? 'portal-btn--primary' : ''}`}
+              onClick={() => {
+                setLoginRole('admin');
+                setEmail('admin@jjkcards.com');
+                setPassword('admin123');
+                setError(null);
+              }}
+            >
+              ADM
+            </button>
+          </div>
+
           <label>
             E-mail
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="voce@email.com"
+              placeholder={loginRole === 'admin' ? 'admin@jjkcards.com' : 'jogador@jjkcards.com'}
               required
             />
           </label>
@@ -405,7 +438,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Sua senha"
+              placeholder={loginRole === 'admin' ? 'admin123' : 'jogador123'}
               required
             />
           </label>
