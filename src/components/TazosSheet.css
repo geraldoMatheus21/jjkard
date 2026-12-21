@@ -1,0 +1,51 @@
+.tazos-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.tazos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+
+.tazo-disc {
+  aspect-ratio: 1 / 1;
+  border-radius: 999px;
+  border: 4px dashed #334155;
+  background: radial-gradient(circle at 30% 25%, #1e293b, #090d16 75%);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  box-shadow: inset 0 0 0 3px rgba(248, 250, 252, 0.14);
+}
+
+.tazo-title {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tazo-stats {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+@media print {
+  .tazos-toolbar {
+    display: none;
+  }
+  .tazo-disc {
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

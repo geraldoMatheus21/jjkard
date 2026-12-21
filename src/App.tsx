@@ -38,6 +38,9 @@ import './App.css';
 const RoomLobby = lazy(() => import('./components/RoomLobby'));
 const DecksInspector = lazy(() => import('./components/DecksInspector'));
 const BattleArena = lazy(() => import('./components/BattleArena'));
+const HexBoardArena = lazy(() =>
+  import('./components/HexBoardArena').then((module) => ({ default: module.HexBoardArena }))
+);
 
 type ActiveTab =
   | 'home'
@@ -70,6 +73,7 @@ export function App() {
   const [matchSessionId, setMatchSessionId] = useState(0);
   const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
   const [pvpEvents, setPvpEvents] = useState<PvpBroadcastEvent[]>([]);
+  const [arenaTab, setArenaTab] = useState<'classic' | 'culling' | 'tazos'>('classic');
   const realtimeSubRef = useRef<RoomRealtimeSubscription | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
     const initial = readLocalProfile();
@@ -379,13 +383,16 @@ export function App() {
           <>
             <div style={{ display: 'flex', gap: 8, margin: '8px 0 12px' }}>
               <button type="button" onClick={() => setArenaTab('classic')}>
-                Arena Cl?ssica
+                Arena Clássica
               </button>
+              <button type="button" onClick={() => setArenaTab('tazos')}>Tasos (Decks)</button>
               <button type="button" onClick={() => setArenaTab('culling')}>
                 Jogo do Abate (Hex)
               </button>
             </div>
-            {arenaTab === 'culling' ? (
+            {arenaTab === 'tazos' ? (
+              <TazosSheet roster={INITIAL_ROSTER} />
+            ) : arenaTab === 'culling' ? (
               <HexBoardArena roster={INITIAL_ROSTER} />
             ) : (
               <BattleArena
@@ -406,7 +413,7 @@ export function App() {
               />
             )}
           </>
-        )}}
+        )}
       </Suspense>
 
       {effectiveTab === 'history' && (
