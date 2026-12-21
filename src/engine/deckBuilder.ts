@@ -167,14 +167,20 @@ export function createInitialDeckState(
   };
 }
 
+export interface DrawResult {
+  state: DeckState;
+  recycled: boolean;
+}
+
 export function drawFromDeck(
   state: DeckState,
   count: number = 1,
   roll: number = Math.random()
-): DeckState {
+): DrawResult {
   let drawPile = [...state.drawPile];
   let discardPile = [...state.discardPile];
   const hand = [...state.hand];
+  let recycled = false;
 
   for (let i = 0; i < count; i++) {
     if (drawPile.length === 0) {
@@ -185,6 +191,7 @@ export function drawFromDeck(
         [drawPile[k], drawPile[j]] = [drawPile[j], drawPile[k]];
       }
       discardPile = [];
+      recycled = true;
     }
 
     const nextCard = drawPile.shift();
@@ -193,7 +200,10 @@ export function drawFromDeck(
     }
   }
 
-  return { drawPile, hand, discardPile };
+  return {
+    state: { drawPile, hand, discardPile },
+    recycled,
+  };
 }
 
 export function consumeCardFromHand(state: DeckState, cardId: string): DeckState {
