@@ -64,7 +64,7 @@ export function App() {
   const [battleMode, setBattleMode] = useState<BattleMode>('5v5');
   const [matchSessionId, setMatchSessionId] = useState(0);
   const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
-  const [incomingPvpEvent, setIncomingPvpEvent] = useState<PvpBroadcastEvent | null>(null);
+  const [pvpEvents, setPvpEvents] = useState<PvpBroadcastEvent[]>([]);
   const realtimeSubRef = useRef<RoomRealtimeSubscription | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
     const initial = readLocalProfile();
@@ -118,7 +118,7 @@ export function App() {
         setBattleMode(snapshot.mode);
       },
       onPvpEvent: (event) => {
-        setIncomingPvpEvent(event);
+        setPvpEvents((prev) => [event, ...prev].slice(0, 40));
         if (event.type === 'match_start') {
           const isSenderHost = event.sender === activeRoom.ownerUsername;
           const myTeam = isSenderHost ? event.guestTeam : event.hostTeam;
@@ -142,7 +142,7 @@ export function App() {
         realtimeSubRef.current = null;
       }
     };
-  }, [profile, activeRoom?.id, activeRoom?.ownerUsername]);
+  }, [profile, activeRoom]);
 
   if (!profile) {
     return (
@@ -383,8 +383,11 @@ export function App() {
             roomId={activeRoom?.id}
             currentUsername={profile.username}
             isHost={activeRoom?.ownerUsername === profile.username}
-            realtimeChannel={realtimeSubRef.current}
-            incomingPvpEvent={incomingPvpEvent}
+            onSendPvpEvent={(ev) => {
+              const payload = { ...ev, timestamp: Date.now() } as PvpBroadcastEvent;
+              return realtimeSubRef.current?.sendPvpEvent(payload);
+            }}
+            pvpEvents={pvpEvents}
           />
         )}
       </Suspense>

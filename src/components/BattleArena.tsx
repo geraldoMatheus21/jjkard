@@ -1,6 +1,6 @@
-﻿import React, { useEffect, useMemo, useState } from 'react';
+﻿import React, { useMemo, useState } from 'react';
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard, DeckActionCard } from '../types/jjk';
-import type { PvpBroadcastEvent, RoomRealtimeSubscription } from '../engine/roomRealtime';
+import type { PvpBroadcastEvent } from '../engine/roomRealtime';
 import {
   activateUtahimeRitual,
   checkChosoGriefAscension,
@@ -30,8 +30,8 @@ interface BattleArenaProps {
   roomId?: string;
   currentUsername?: string;
   isHost?: boolean;
-  realtimeChannel?: RoomRealtimeSubscription | null;
-  incomingPvpEvent?: PvpBroadcastEvent | null;
+  onSendPvpEvent?: (event: Record<string, unknown> & { type: PvpBroadcastEvent['type']; sender: string }) => Promise<void> | void;
+  pvpEvents?: PvpBroadcastEvent[];
 }
 
 function buildSlotsFromTeam(team: CharacterCard[]): BoardSlot[] {
@@ -77,8 +77,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   roomId,
   currentUsername,
   isHost,
-  realtimeChannel,
-  incomingPvpEvent,
+  onSendPvpEvent,
+  pvpEvents = [],
 }) => {
   const slotCap = modeSlotCap(battleMode);
 
@@ -137,14 +137,18 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   }, [expandedDeck, cooldowns, defeatedIds]);
 
 
-  useEffect(() => {
-    if (!incomingPvpEvent || incomingPvpEvent.type !== 'turn_action') return;
-    if (currentUsername && incomingPvpEvent.sender === currentUsername) return;
-    const actionLabel = typeof incomingPvpEvent.action?.summary === 'string'
-      ? incomingPvpEvent.action.summary
-      : 'A??o recebida do oponente.';
-    setLogs((prev) => [`?? PvP (${incomingPvpEvent.sender} ? T${incomingPvpEvent.turn}): ${actionLabel}`, ...prev].slice(0, 80));
-  }, [incomingPvpEvent, currentUsername]);
+
+  const displayLogs = useMemo(() => {
+    const remoteEntries = pvpEvents
+      .filter((ev): ev is Extract<PvpBroadcastEvent, { type: 'turn_action' }> => ev.type === 'turn_action')
+      .filter((ev) => !currentUsername || ev.sender !== currentUsername)
+      .map((ev) => {
+        const actionLabel =
+          typeof ev.action?.summary === 'string' ? ev.action.summary : 'A??o recebida do oponente.';
+        return `?? PvP (${ev.sender} ? T${ev.turn}): ${actionLabel}`;
+      });
+    return [...remoteEntries, ...logs].slice(0, 80);
+  }, [pvpEvents, currentUsername, logs]);
 
   const appendLogs = (entries: string[]) => {
     setLogs((prev) => [...entries, ...prev].slice(0, 80));
@@ -266,8 +270,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const roundLogs: string[] = [];
 
     const playerAttack = executeAttack(activeAttacker, activeTarget, skill);
-    if (realtimeChannel && currentUsername) {
-      void realtimeChannel.sendPvpEvent({
+    if (onSendPvpEvent && currentUsername) {
+      void onSendPvpEvent({
         type: 'turn_action',
         sender: currentUsername,
         turn,
@@ -277,7 +281,6 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           skillId: skill.id,
           summary: playerAttack.logMessages[0] ?? `${activeAttacker.name} usou ${skill.name}`,
         },
-        timestamp: Date.now(),
       });
     }
     roundLogs.push(...playerAttack.logMessages);
@@ -431,7 +434,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     <section className="arena-root">
       <header className="arena-topbar">
         <div>
-          <h2>Tabuleiro Tático — {battleMode}</h2>
+          <h2>Tabuleiro T?tico ? {battleMode}{roomId ? ` ? Sala ${roomId.slice(-4)} (${isHost ? "Host" : "Convidado"})` : ""}</h2>
           <p className="arena-meta">
             Turno <strong>{turn}</strong> | Próximo item de turno: <strong>{5 - (turn % 5 || 5)}t</strong> | Espaços ativos: <strong>{playerTeam.length}/{slotCap}</strong>
           </p>
@@ -719,7 +722,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       <section className="arena-log-panel">
         <h3>Registro de Combate</h3>
         <ul>
-          {logs.map((entry, idx) => (
+          {displayLogs.map((entry, idx) => (
             <li key={`${idx}-${entry.slice(0, 12)}`}>{entry}</li>
           ))}
         </ul>
