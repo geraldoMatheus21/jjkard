@@ -17,8 +17,14 @@ create table if not exists public.game_rooms (
   password_hash text not null,
   owner_username text not null,
   players jsonb not null default '[]'::jsonb,
+  status text not null default 'waiting' check (status in ('waiting', 'playing', 'finished')),
+  match_state jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
+
+alter table public.game_rooms
+  add column if not exists status text not null default 'waiting',
+  add column if not exists match_state jsonb not null default '{}'::jsonb;
 
 create table if not exists public.match_history (
   id text primary key,
@@ -34,7 +40,6 @@ alter table public.player_profiles enable row level security;
 alter table public.game_rooms enable row level security;
 alter table public.match_history enable row level security;
 
--- Politicas iniciais para prototipo com anon key (apertar com Auth/RLS depois)
 drop policy if exists "profiles_all_anon" on public.player_profiles;
 create policy "profiles_all_anon" on public.player_profiles
   for all using (true) with check (true);
@@ -47,11 +52,14 @@ drop policy if exists "rooms_insert_anon" on public.game_rooms;
 create policy "rooms_insert_anon" on public.game_rooms
   for insert with check (true);
 
+drop policy if exists "rooms_update_anon" on public.game_rooms;
+create policy "rooms_update_anon" on public.game_rooms
+  for update using (true) with check (true);
+
 drop policy if exists "history_all_anon" on public.match_history;
 create policy "history_all_anon" on public.match_history
   for all using (true) with check (true);
 
--- RPC para criar sala com senha hasheada no Postgres (bcrypt via pgcrypto)
 create or replace function public.create_game_room_rpc(
   p_id text,
   p_name text,
@@ -91,7 +99,6 @@ begin
 end;
 $$;
 
--- RPC para validar senha e entrar na sala sem expor password_hash ao front
 create or replace function public.join_game_room_rpc(
   p_room_id text,
   p_password text,
@@ -137,3 +144,16 @@ begin
     select true, null::text, v_room.id, v_room.name, v_room.mode, v_room.owner_username, v_players, v_room.created_at;
 end;
 $$;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'game_rooms'
+  ) then
+    alter publication supabase_realtime add table public.game_rooms;
+  end if;
+end $$;
