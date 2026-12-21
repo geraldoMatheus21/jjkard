@@ -1,5 +1,6 @@
-﻿import React, { useMemo, useState } from 'react';
+﻿import React, { useEffect, useMemo, useState } from 'react';
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard, DeckActionCard } from '../types/jjk';
+import type { PvpBroadcastEvent, RoomRealtimeSubscription } from '../engine/roomRealtime';
 import {
   activateUtahimeRitual,
   checkChosoGriefAscension,
@@ -26,6 +27,11 @@ interface BattleArenaProps {
   playerInitialTeam: CharacterCard[];
   enemyInitialTeam: CharacterCard[];
   onBattleEnd: (winner: 'player' | 'enemy') => void;
+  roomId?: string;
+  currentUsername?: string;
+  isHost?: boolean;
+  realtimeChannel?: RoomRealtimeSubscription | null;
+  incomingPvpEvent?: PvpBroadcastEvent | null;
 }
 
 function buildSlotsFromTeam(team: CharacterCard[]): BoardSlot[] {
@@ -68,6 +74,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   playerInitialTeam,
   enemyInitialTeam,
   onBattleEnd,
+  roomId,
+  currentUsername,
+  isHost,
+  realtimeChannel,
+  incomingPvpEvent,
 }) => {
   const slotCap = modeSlotCap(battleMode);
 
@@ -124,6 +135,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       cooldowns
     );
   }, [expandedDeck, cooldowns, defeatedIds]);
+
+
+  useEffect(() => {
+    if (!incomingPvpEvent || incomingPvpEvent.type !== 'turn_action') return;
+    if (currentUsername && incomingPvpEvent.sender === currentUsername) return;
+    const actionLabel = typeof incomingPvpEvent.action?.summary === 'string'
+      ? incomingPvpEvent.action.summary
+      : 'A??o recebida do oponente.';
+    setLogs((prev) => [`?? PvP (${incomingPvpEvent.sender} ? T${incomingPvpEvent.turn}): ${actionLabel}`, ...prev].slice(0, 80));
+  }, [incomingPvpEvent, currentUsername]);
 
   const appendLogs = (entries: string[]) => {
     setLogs((prev) => [...entries, ...prev].slice(0, 80));
@@ -245,6 +266,20 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const roundLogs: string[] = [];
 
     const playerAttack = executeAttack(activeAttacker, activeTarget, skill);
+    if (realtimeChannel && currentUsername) {
+      void realtimeChannel.sendPvpEvent({
+        type: 'turn_action',
+        sender: currentUsername,
+        turn,
+        action: {
+          attackerId: activeAttacker.id,
+          targetId: activeTarget.id,
+          skillId: skill.id,
+          summary: playerAttack.logMessages[0] ?? `${activeAttacker.name} usou ${skill.name}`,
+        },
+        timestamp: Date.now(),
+      });
+    }
     roundLogs.push(...playerAttack.logMessages);
 
     const baseCd = skill.isKokusenEligible ? 3 : skill.damage >= 35 ? 3 : skill.ceCost >= 25 ? 2 : 1;

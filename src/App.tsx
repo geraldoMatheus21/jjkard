@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useEffect, useState } from 'react';
+﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
@@ -15,6 +15,12 @@ import {
   loadRooms,
   type GameRoom,
 } from './engine/roomStore';
+import {
+  subscribeToRoomRealtime,
+  updateRoomStatusAndState,
+  type PvpBroadcastEvent,
+  type RoomRealtimeSubscription,
+} from './engine/roomRealtime';
 import {
   fetchHistoryRemoteFirst,
   readLocalHistory,
@@ -58,6 +64,8 @@ export function App() {
   const [battleMode, setBattleMode] = useState<BattleMode>('5v5');
   const [matchSessionId, setMatchSessionId] = useState(0);
   const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
+  const [incomingPvpEvent, setIncomingPvpEvent] = useState<PvpBroadcastEvent | null>(null);
+  const realtimeSubRef = useRef<RoomRealtimeSubscription | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
     const initial = readLocalProfile();
     return initial ? readLocalHistory(initial.id) : [];
@@ -82,7 +90,59 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [profile?.id]);
+  }, [profile]);
+
+  useEffect(() => {
+    if (!profile || !activeRoom) {
+      if (realtimeSubRef.current) {
+        void realtimeSubRef.current.unsubscribe();
+        realtimeSubRef.current = null;
+      }
+      return;
+    }
+
+    const sub = subscribeToRoomRealtime({
+      roomId: activeRoom.id,
+      currentUsername: profile.username,
+      onRoomUpdated: (snapshot) => {
+        setActiveRoom((prev) =>
+          prev
+            ? {
+                ...prev,
+                mode: snapshot.mode,
+                players: snapshot.players,
+                ownerUsername: snapshot.ownerUsername,
+              }
+            : prev
+        );
+        setBattleMode(snapshot.mode);
+      },
+      onPvpEvent: (event) => {
+        setIncomingPvpEvent(event);
+        if (event.type === 'match_start') {
+          const isSenderHost = event.sender === activeRoom.ownerUsername;
+          const myTeam = isSenderHost ? event.guestTeam : event.hostTeam;
+          const oppTeam = isSenderHost ? event.hostTeam : event.guestTeam;
+          setBattleMode(event.mode);
+          setMatchTeams({
+            player: myTeam.map((c) => structuredClone(c)),
+            enemy: oppTeam.map((c) => structuredClone(c)),
+          });
+          setMatchSessionId((prev) => prev + 1);
+          setActiveTab('arena');
+        }
+      },
+    });
+
+    realtimeSubRef.current = sub;
+
+    return () => {
+      void sub.unsubscribe();
+      if (realtimeSubRef.current === sub) {
+        realtimeSubRef.current = null;
+      }
+    };
+  }, [profile, activeRoom?.id, activeRoom?.ownerUsername]);
 
   if (!profile) {
     return (
@@ -140,6 +200,7 @@ export function App() {
     setBattleMode(mode);
     if (activeRoom) {
       setActiveRoom({ ...activeRoom, mode });
+      void updateRoomStatusAndState(activeRoom.id, { mode });
     }
   };
 
@@ -158,6 +219,22 @@ export function App() {
     setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
     setMatchSessionId((prev) => prev + 1);
     setActiveTab('arena');
+
+    if (activeRoom && realtimeSubRef.current) {
+      void updateRoomStatusAndState(activeRoom.id, {
+        mode,
+        status: 'playing',
+        matchState: { startedBy: profile.username, mode },
+      });
+      void realtimeSubRef.current.sendPvpEvent({
+        type: 'match_start',
+        sender: profile.username,
+        mode,
+        hostTeam: frozenPlayer,
+        guestTeam: frozenEnemy,
+        timestamp: Date.now(),
+      });
+    }
   };
 
   const handleBattleEnd = (winner: 'player' | 'enemy') => {
@@ -303,6 +380,11 @@ export function App() {
             playerInitialTeam={matchTeams.player}
             enemyInitialTeam={matchTeams.enemy}
             onBattleEnd={handleBattleEnd}
+            roomId={activeRoom?.id}
+            currentUsername={profile.username}
+            isHost={activeRoom?.ownerUsername === profile.username}
+            realtimeChannel={realtimeSubRef.current}
+            incomingPvpEvent={incomingPvpEvent}
           />
         )}
       </Suspense>
