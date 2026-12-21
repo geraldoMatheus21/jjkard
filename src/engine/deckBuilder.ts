@@ -138,3 +138,72 @@ export function rollTwoTurnReward(
   ];
   return { kind: 'item', item: items[turn % items.length] };
 }
+
+export interface DeckState {
+  drawPile: DeckActionCard[];
+  hand: DeckActionCard[];
+  discardPile: DeckActionCard[];
+}
+
+export function createInitialDeckState(
+  team: CharacterCard[],
+  initialHandSize: number = 4,
+  roll: number = Math.random()
+): DeckState {
+  const fullDeck = buildDeckFromTeam(team);
+  const shuffled = [...fullDeck];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(((roll * (i + 1) * 9301 + 49297) % 233280) / 233280 * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  const hand = shuffled.slice(0, Math.min(initialHandSize, shuffled.length));
+  const drawPile = shuffled.slice(hand.length);
+
+  return {
+    drawPile,
+    hand,
+    discardPile: [],
+  };
+}
+
+export function drawFromDeck(
+  state: DeckState,
+  count: number = 1,
+  roll: number = Math.random()
+): DeckState {
+  let drawPile = [...state.drawPile];
+  let discardPile = [...state.discardPile];
+  const hand = [...state.hand];
+
+  for (let i = 0; i < count; i++) {
+    if (drawPile.length === 0) {
+      if (discardPile.length === 0) break;
+      drawPile = [...discardPile];
+      for (let k = drawPile.length - 1; k > 0; k--) {
+        const j = Math.floor(((roll * (k + 1) * 7919 + 104729) % 233280) / 233280 * (k + 1));
+        [drawPile[k], drawPile[j]] = [drawPile[j], drawPile[k]];
+      }
+      discardPile = [];
+    }
+
+    const nextCard = drawPile.shift();
+    if (nextCard) {
+      hand.push(nextCard);
+    }
+  }
+
+  return { drawPile, hand, discardPile };
+}
+
+export function consumeCardFromHand(state: DeckState, cardId: string): DeckState {
+  const index = state.hand.findIndex((c) => c.id === cardId);
+  if (index === -1) return state;
+
+  const [playedCard] = state.hand.splice(index, 1);
+  return {
+    drawPile: [...state.drawPile],
+    hand: [...state.hand],
+    discardPile: playedCard ? [...state.discardPile, playedCard] : [...state.discardPile],
+  };
+}
