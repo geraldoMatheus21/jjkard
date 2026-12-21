@@ -76,14 +76,33 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
     if (occupant && occupant.characterId !== selectedUnit.characterId) {
       if (!canAttackOnHex(selectedUnit, occupant, skillRange)) {
         setLogs((prev) => [
-          `?? ${selectedUnit.name} n?o pode atacar ${occupant.name} (aliado ou fora do alcance ${skillRange}).`,
+          `?? ${selectedUnit.name} n?o pode atacar ${occupant.name} ({occupant.hp}) (aliado ou fora do alcance ${skillRange}).`,
           ...prev,
         ]);
         return;
       }
+      const isYuji = /yuji|itadori/i.test(selectedUnit.name);
+      const isMaki = /maki/i.test(selectedUnit.name);
+      const ceCost = isMaki ? 0 : Math.min(selectedUnit.ce, 10);
+      const kokusenChance = isYuji ? 0.6 : isMaki ? 0 : 0.25;
+      const hitKokusen = Math.random() < kokusenChance;
+      const rawDmg = selectedUnit.attack + (ceCost > 0 ? 8 : 0);
+      const finalDmg = hitKokusen ? Math.round(rawDmg * 2.5) : rawDmg;
+
+      setCombatants((prev) =>
+        prev.map((u) => {
+          if (u.characterId === selectedUnit.characterId) {
+            return { ...u, ce: Math.max(0, u.ce - ceCost) };
+          }
+          if (u.characterId === occupant.characterId) {
+            return { ...u, hp: Math.max(0, u.hp - finalDmg) };
+          }
+          return u;
+        })
+      );
       onAttackTarget?.(selectedUnit.characterId, occupant.characterId, skillRange);
       setLogs((prev) => [
-        `?? ${selectedUnit.name} atacou ${occupant.name} (alcance ${skillRange}).`,
+        `${hitKokusen ? '? KOKUSEN! ' : '?? '}${selectedUnit.name} causou ${finalDmg} de dano em ${occupant.name} (alcance ${skillRange}, -${ceCost} EA).`,
         ...prev,
       ]);
       return;
