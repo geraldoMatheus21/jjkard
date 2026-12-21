@@ -409,6 +409,15 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
             Sair da arena
           </button>
         </div>
+      
+        <button
+          type="button"
+          className={`app-nav-btn ${ceInfusionEnabled ? 'is-active' : ''}`}
+          onClick={() => setCeInfusionEnabled((prev) => !prev)}
+          title="Alterna o refor?o de Energia Amaldi?oada nos golpes"
+        >
+          EA: {ceInfusionEnabled ? 'Ligada' : 'Desligada'}
+        </button>
       </header>
 
       {battleOver && (
