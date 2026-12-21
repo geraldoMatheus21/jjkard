@@ -92,6 +92,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
   const [turn, setTurn] = useState(1);
   const [ceInfusionEnabled, setCeInfusionEnabled] = useState(true);
+  const [skillCeOverrides, setSkillCeOverrides] = useState<Record<string, boolean>>({});
   const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedPlayerTeam, slotCap));
   const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedEnemyTeam, slotCap));
   const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>
@@ -257,6 +258,13 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     appendLogs([result.message]);
   };
 
+  
+function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, maxCe: number): boolean {
+  if (maxCe <= 0) return false;
+  const cost = skill.ceCost ?? 0;
+  return cost <= 2 || /punho|golpe|marcial|soco|chute|arte|divergente|arma|corpo/i.test(skill.name ?? '');
+}
+
   const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
     if (battleOver || !activeAttacker || !activeTarget) return;
     if (activeAttacker.currentHp <= 0 || defeatedIds.includes(activeAttacker.id)) {
@@ -268,9 +276,24 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (!skill) return;
 
     const cardKey = sourceCardId ?? skill.id;
+    const skillKey = `${activeAttacker.id}:${skill.id}`;
+    const skillPertinent = isMartialOrPertinentSkill(skill, activeAttacker.maxCe);
+    const skillCeEnabled =
+      activeAttacker.maxCe <= 0
+        ? false
+        : skillPertinent
+          ? (skillCeOverrides[skillKey] ?? ceInfusionEnabled)
+          : true;
+    const infusionTag =
+      activeAttacker.maxCe <= 0
+        ? 'Sem EA'
+        : skillCeEnabled
+          ? 'Infus?o EA: ON'
+          : 'Infus?o EA: OFF (f?sico)';
+    void infusionTag;
     const infusionTag = ceInfusionEnabled && activeAttacker.maxCe > 0 ? 'Infus?o EA: ON' : 'Infus?o EA: OFF (f?sico)';
     void infusionTag;
-    const canUseCe = ceInfusionEnabled && activeAttacker.maxCe > 0;
+    const canUseCe = skillCeEnabled && activeAttacker.maxCe > 0;
     const isBasicOrMartial =
       (skill.ceCost ?? 0) <= 1 ||
       /punho|golpe|marcial|soco|chute|arte/i.test(skill.name);
