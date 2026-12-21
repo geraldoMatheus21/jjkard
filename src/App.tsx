@@ -1,6 +1,6 @@
 import { ITEM_CARDS, attachOwnerItems } from './data/itemCards';
 import { ItemsTab } from './components/ItemsTab';
-﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
@@ -333,7 +333,8 @@ export function App() {
         )}
         <button
           type="button"
-          className={`app-nav-btn ${effectiveTab === 'decks' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'itens' && <ItemsTab items={ITEM_CARDS} />}
+{effectiveTab === 'decks' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('decks')}
         >
           Decks

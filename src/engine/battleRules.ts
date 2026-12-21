@@ -1,4 +1,6 @@
-﻿import type { CharacterCard, BattleMode, CardSkill, BoardItem, BoardSlot } from '../types/jjk';
+import { getItemsForOwner } from '../data/itemCards';
+import { applyHeavenlyRestrictionMitigation, isHeavenlyRestriction } from './heavenlyRestriction';
+ import type { CharacterCard, BattleMode, CardSkill, BoardItem, BoardSlot } from '../types/jjk';
 
 export interface ActionOutcome {
   damageDealt: number;
@@ -74,7 +76,11 @@ export function executeAttack(
   }
 
   currentAttacker.currentCe = Math.max(0, currentAttacker.currentCe - skill.ceCost);
-  let baseDamage = skill.damage + currentAttacker.attack + currentAttacker.chosoBloodRageBonus;
+  const equippedBonusDamage = getItemsForOwner(currentAttacker.id).reduce(
+    (sum, item) => sum + (item.bonusDamage ?? 0),
+    0
+  );
+  let baseDamage = skill.damage + currentAttacker.attack + currentAttacker.chosoBloodRageBonus + equippedBonusDamage;
 
   if (currentAttacker.inTheZone) {
     baseDamage = Math.round(baseDamage * 1.5);
@@ -107,6 +113,9 @@ export function executeAttack(
     mitigatedDamage = Math.max(5, Math.round(afterDefense * (1 - specialReduction)));
   }
 
+  if (isHeavenlyRestriction(currentDefender)) {
+    mitigatedDamage = applyHeavenlyRestrictionMitigation(mitigatedDamage);
+  }
   currentDefender.currentHp = Math.max(0, currentDefender.currentHp - mitigatedDamage);
 
   logs.push(
