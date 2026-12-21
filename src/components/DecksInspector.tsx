@@ -11,10 +11,7 @@ interface DecksInspectorProps {
 }
 
 export const DecksInspector: React.FC<DecksInspectorProps> = ({
-  const [tazoViewIds, setTazoViewIds] = React.useState<Record<string, boolean>>({});
-  const [expandedDeckId, setExpandedDeckId] = React.useState<string | null>(null);
-  const toggleTazoCard = (id: string) =>
-    setTazoViewIds((prev) => ({ ...prev, [id]: !prev[id] })); roster }) => {
+  roster }) => {
   const normalizedRoster = useMemo(
     () => roster.map((character) => ensureUniversalCombatLoadout(character)),
     [roster]
