@@ -14,7 +14,6 @@ import {
   getHexWinner,
   isHexAlive,
   toggleAlliance,
-  type HexAttackAction,
 } from '../engine/hexArena';
 
 interface HexBoardArenaProps {
@@ -90,23 +89,46 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
     if (!selectedUnit) return;
     const occupant = occupiedMap.get(hexKey(coord));
 
+    const availableAttacks = getAttacksForHexUnit(selectedUnit);
+    const attackAction =
+      availableAttacks.find((a) => a.id === selectedAttackId) ?? availableAttacks[0];
+    const activeRange = attackAction?.range ?? 1;
+
     if (occupant && occupant.characterId !== selectedUnit.characterId) {
-      if (!canAttackOnHex(selectedUnit, occupant, activeAttackRange)) {
+      if (!isHexAlive(selectedUnit)) {
+        setLogs((prev) => [`?? ${selectedUnit.name} est? fora de combate (KO).`, ...prev]);
+        return;
+      }
+      if (!canAttackOnHex(selectedUnit, occupant, activeRange)) {
         setLogs((prev) => [
-          `?? ${selectedUnit.name} n?o pode atacar ${occupant.name} ({occupant.hp}) (aliado ou fora do alcance ${skillRange}).`,
+          `?? ${selectedUnit.name} n?o pode atacar ${occupant.name} (aliado ou fora do alcance ${activeRange}).`,
           ...prev,
         ]);
         return;
       }
+
       const isYuji = /yuji|itadori/i.test(selectedUnit.name);
       const isMaki = /maki/i.test(selectedUnit.name);
-      const ceCost = isMaki ? 0 : Math.min(selectedUnit.ce, 10);
-      const kokusenChance = isYuji ? 0.6 : isMaki ? 0 : 0.25;
-      const random = new Uint32Array(1);
-      window.crypto.getRandomValues(random);
-      const hitKokusen = random[0] / 4294967296 < kokusenChance;
-      const rawDmg = selectedUnit.attack + (ceCost > 0 ? 8 : 0);
+      const ceCost = isMaki ? 0 : (attackAction?.ceCost ?? 0);
+
+      if (selectedUnit.ce < ceCost) {
+        setLogs((prev) => [
+          `? EA insuficiente para ${attackAction?.label ?? 'golpe'} (${selectedUnit.ce}/${ceCost}).`,
+          ...prev,
+        ]);
+        return;
+      }
+
+      const rollBuf = new Uint32Array(1);
+      crypto.getRandomValues(rollBuf);
+      const roll = rollBuf[0] / 0x100000000;
+      const kokusenChance = isMaki
+        ? 0
+        : (isYuji ? 0.6 : 0.25) + (attackAction?.kokusenBonus ?? 0);
+      const hitKokusen = roll < kokusenChance;
+      const rawDmg = Math.round(selectedUnit.attack * 0.5) + (attackAction?.baseDamage ?? 14);
       const finalDmg = hitKokusen ? Math.round(rawDmg * 2.5) : rawDmg;
+      const nextHp = Math.max(0, occupant.hp - finalDmg);
 
       setCombatants((prev) =>
         prev.map((u) => {
@@ -114,14 +136,15 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
             return { ...u, ce: Math.max(0, u.ce - ceCost) };
           }
           if (u.characterId === occupant.characterId) {
-            return { ...u, hp: Math.max(0, u.hp - finalDmg) };
+            return { ...u, hp: nextHp };
           }
           return u;
         })
       );
+
       onAttackTarget?.(selectedUnit.characterId, occupant.characterId, activeRange);
       setLogs((prev) => [
-        `${hitKokusen ? '? KOKUSEN! ' : '?? '}${selectedUnit.name} usou ${attackAction.label} em ${occupant.name} (-${finalDmg} HP, -${ceCost} EA)${nextHp === 0 ? ' ? KO!' : ''}.`,
+        `${hitKokusen ? '? KOKUSEN! ' : '?? '}${selectedUnit.name} usou ${attackAction?.label ?? 'golpe'} em ${occupant.name} (-${finalDmg} HP, -${ceCost} EA)${nextHp === 0 ? ' ? KO!' : ''}.`,
         ...prev,
       ]);
       return;
@@ -129,9 +152,11 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
 
     if (!canMoveOnHex(selectedUnit, coord, occupiedKeys)) {
       setLogs((prev) => [
-        selectedUnit.isMarked
-          ? `?? ${selectedUnit.name} est? marcado e n?o pode se mover.`
-          : `? Casa (${coord.r},${coord.c}) fora do alcance ou ocupada.`,
+        !isHexAlive(selectedUnit)
+          ? `?? ${selectedUnit.name} est? fora de combate (KO).`
+          : selectedUnit.isMarked
+            ? `?? ${selectedUnit.name} est? marcado e n?o pode se mover.`
+            : `? Casa (${coord.r},${coord.c}) fora do alcance ou ocupada.`,
         ...prev,
       ]);
       return;
@@ -241,7 +266,7 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTa
                 selectedUnit &&
                 occupant &&
                 occupant.characterId !== selectedUnit.characterId &&
-                canAttackOnHex(selectedUnit, occupant, skillRange);
+                canAttackOnHex(selectedUnit, occupant, activeAttackRange);
 
               const fill = occupant
                 ? occupant.characterId === selectedUnit?.characterId
