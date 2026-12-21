@@ -47,3 +47,13 @@ export const ITEM_CARDS: ItemCard[] = [
 export function getItemsForOwner(ownerId: string): ItemCard[] {
   return ITEM_CARDS.filter((item) => item.ownerId.toLowerCase() === ownerId.toLowerCase());
 }
+
+export function attachOwnerItems<
+  T extends { id?: string; name?: string; card?: { id?: string; name?: string }; items?: unknown[] }
+>(entries: T[]): T[] {
+  return entries.map((entry) => {
+    const ownerId = entry.card?.id ?? entry.id ?? '';
+    const carried = getItemsForOwner(ownerId);
+    return carried.length > 0 ? { ...entry, items: carried } : entry;
+  });
+}
