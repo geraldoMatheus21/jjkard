@@ -10,7 +10,7 @@ import './App.css';
 type ActiveTab = 'registration' | 'roster' | 'arena' | 'history';
 
 const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
-const HISTORY_KEY = 'JJK_CARD_RPG_MATCH_HISTORY';
+const HISTORY_KEY_PREFIX = 'JJK_CARD_RPG_MATCH_HISTORY_';
 
 export const App: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
@@ -93,7 +93,7 @@ export const App: React.FC = () => {
     };
     setHistory((prev) => {
       const next = [entry, ...prev];
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      if (profile) {\n        localStorage.setItem(${HISTORY_KEY_PREFIX}, JSON.stringify(next));\n      }
       return next;
     });
   };
@@ -213,4 +213,5 @@ export const App: React.FC = () => {
 };
 
 export default App;
+
 
