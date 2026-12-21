@@ -2,7 +2,6 @@
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
 import type { PvpBroadcastEvent } from '../engine/roomRealtime';
 import {
-  activateUtahimeRitual,
   checkChosoGriefAscension,
   equipItemToCharacter,
   executeAttack,
@@ -256,21 +255,6 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     setInventoryNotification(`${result.message} O item foi equipado.`);
     appendLogs([result.message]);
   };
-
-  const handleTriggerUtahimeRitual = () => {
-    if (battleOver || !activeAttacker || activeAttacker.currentHp <= 0) return;
-    const ritual = activateUtahimeRitual(activeAttacker, battleMode, playerTeam);
-    if (!ritual.success) {
-      appendLogs([ritual.message]);
-      return;
-    }
-
-    const nextTeam = playerTeam.map((c) => (c.id === ritual.updatedUtahime.id ? ritual.updatedUtahime : c));
-    const nextSlots = syncTeamIntoSlots(playerSlots, nextTeam, turn);
-    setPlayerSlots(nextSlots);
-    appendLogs([ritual.message]);
-  };
-
 
   const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
     if (battleOver || !activeAttacker || !activeTarget) return;
