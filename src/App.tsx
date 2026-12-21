@@ -14,6 +14,17 @@ type ActiveTab = 'registration' | 'lobby' | 'roster' | 'arena' | 'history';
 const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
 const HISTORY_KEY_PREFIX = 'JJK_CARD_RPG_MATCH_HISTORY_';
 
+function loadProfileHistory(profileId: string): MatchLogEntry[] {
+  const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${profileId}`);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as MatchLogEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export const App: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('registration');
@@ -23,11 +34,15 @@ export const App: React.FC = () => {
   const [enemyTeam, setEnemyTeam] = useState<CharacterCard[]>([]);
   const [history, setHistory] = useState<MatchLogEntry[]>([]);
 
-  /* Hist?rico sincronizado nos eventos de perfil. */
-
   const persistProfile = (next: PlayerProfile) => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
     setProfile(next);
+  };
+
+  const handleProfileReady = (nextProfile: PlayerProfile) => {
+    persistProfile(nextProfile);
+    setHistory(loadProfileHistory(nextProfile.id));
+    setActiveTab('lobby');
   };
 
   const handleSelectRoomMode = (mode: BattleMode) => {
@@ -119,16 +134,8 @@ export const App: React.FC = () => {
   if (!profile) {
     return (
       <PlayerRegistration
-        onProfileReady={(p) => {
-          setProfile(p);
-          const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${p.id}`);
-          if (raw) {
-            try { setHistory(JSON.parse(raw)); } catch { setHistory([]); }
-          } else {
-            setHistory([]);
-          }
-          setActiveTab('lobby');
-        }}
+        roster={INITIAL_ROSTER}
+        onProfileReady={handleProfileReady}
       />
     );
   }
@@ -181,6 +188,13 @@ export const App: React.FC = () => {
       <nav className="app-nav">
         <button
           type="button"
+          className={`app-nav-btn ${activeTab === 'lobby' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('lobby')}
+        >
+          Lobby
+        </button>
+        <button
+          type="button"
           className={`app-nav-btn ${activeTab === 'registration' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('registration')}
         >
@@ -213,10 +227,9 @@ export const App: React.FC = () => {
       <main>
         {activeTab === 'registration' && (
           <PlayerRegistration
-            onProfileReady={(p) => {
-              setProfile(p);
-              setActiveTab('lobby');
-            }}
+            roster={INITIAL_ROSTER}
+            initialProfile={profile}
+            onProfileReady={handleProfileReady}
           />
         )}
         {activeTab === 'lobby' && (
@@ -230,6 +243,8 @@ export const App: React.FC = () => {
             onSwitchAccount={() => {
               setInBattle(false);
               setProfile(null);
+              setHistory([]);
+              setActiveTab('registration');
             }}
           />
         )}
@@ -262,6 +277,3 @@ export const App: React.FC = () => {
 };
 
 export default App;
-
-
-
