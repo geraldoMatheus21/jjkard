@@ -1,11 +1,13 @@
-﻿import React, { useEffect, useState } from 'react';
-import type { CharacterCard, BattleMode, CardSkill } from '../types/jjk';
-import { INITIAL_ROSTER } from '../data/roster';
+﻿import React, { useMemo, useState } from 'react';
+import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
 import {
-  canTargetDefender,
-  executeAttack,
   activateUtahimeRitual,
   checkChosoGriefAscension,
+  createEmptyBoardSlots,
+  equipItemToCharacter,
+  executeAttack,
+  grantAlternatingItem,
+  modeSlotCap,
   processTurnEnd,
 } from '../engine/battleRules';
 import './BattleArena.css';
@@ -17,302 +19,479 @@ interface BattleArenaProps {
   onBattleEnd: (winner: 'player' | 'enemy') => void;
 }
 
+function buildSlotsFromTeam(team: CharacterCard[]): BoardSlot[] {
+  const slots = createEmptyBoardSlots();
+  team.slice(0, 5).forEach((card, idx) => {
+    slots[idx] = {
+      index: idx as 0 | 1 | 2 | 3 | 4,
+      occupant: structuredClone(card),
+      deployedAtTurn: 1,
+    };
+  });
+  return slots;
+}
+
+function extractLivingCards(slots: BoardSlot[]): CharacterCard[] {
+  return slots
+    .map((slot) => slot.occupant)
+    .filter((card): card is CharacterCard => card !== null && card.currentHp > 0);
+}
+
+function syncTeamIntoSlots(slots: BoardSlot[], updatedTeam: CharacterCard[], turn: number): BoardSlot[] {
+  const byId = new Map(updatedTeam.map((card) => [card.id, card]));
+  return slots.map((slot) => {
+    if (!slot.occupant) return slot;
+    const replacement = byId.get(slot.occupant.id);
+    if (!replacement) return slot;
+    return {
+      ...slot,
+      occupant: replacement,
+      deployedAtTurn: slot.deployedAtTurn ?? turn,
+    };
+  });
+}
+
 export const BattleArena: React.FC<BattleArenaProps> = ({
   battleMode,
   playerInitialTeam,
   enemyInitialTeam,
   onBattleEnd,
 }) => {
-  const [playerTeam, setPlayerTeam] = useState<CharacterCard[]>(playerInitialTeam);
-  const [enemyTeam, setEnemyTeam] = useState<CharacterCard[]>(enemyInitialTeam);
-  const [selectedAttackerId, setSelectedAttackerId] = useState<string>(playerInitialTeam[0]?.id || '');
-  const [selectedTargetId, setSelectedTargetId] = useState<string>(enemyInitialTeam[0]?.id || '');
-  const [enemySlotOneId, setEnemySlotOneId] = useState<string>(enemyInitialTeam[0]?.id || 'mahito');
-  const [enemySlotTwoId, setEnemySlotTwoId] = useState<string>(enemyInitialTeam[1]?.id || 'eso');
-  const [turn, setTurn] = useState<number>(1);
+  const slotCap = modeSlotCap(battleMode);
+
+  const [turn, setTurn] = useState(1);
+  const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam));
+  const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam));
+  const [benchQueue, setBenchQueue] = useState<CharacterCard[]>(() =>
+    playerInitialTeam.slice(slotCap).map((c) => structuredClone(c))
+  );
+  const [inventory, setInventory] = useState<BoardItem[]>([]);
+  const [selectedItemId, setSelectedItemId] = useState<string>('');
+  const [selectedEquipTargetId, setSelectedEquipTargetId] = useState<string>(
+    () => playerInitialTeam[0]?.id ?? ''
+  );
+
+  const [selectedAttackerIndex, setSelectedAttackerIndex] = useState(0);
+  const [selectedTargetIndex, setSelectedTargetIndex] = useState(0);
+  const [battleOver, setBattleOver] = useState<'player' | 'enemy' | null>(null);
   const [logs, setLogs] = useState<string[]>([
-    `A Cortina foi baixada! Batalha ${battleMode} iniciada entre Feiticeiros e Maldições!`,
+    `Cortina erguida em modo ${battleMode} (teto de ${slotCap} espaços por lado). Itens concedidos a cada 5 turnos.`,
   ]);
 
-  useEffect(() => {
-    setPlayerTeam(playerInitialTeam);
-    setEnemyTeam(enemyInitialTeam);
-    setSelectedAttackerId(playerInitialTeam[0]?.id || '');
-    setSelectedTargetId(enemyInitialTeam[0]?.id || '');
-    setEnemySlotOneId(enemyInitialTeam[0]?.id || 'mahito');
-    setEnemySlotTwoId(enemyInitialTeam[1]?.id || 'eso');
-    setTurn(1);
-  }, [battleMode, playerInitialTeam, enemyInitialTeam]);
+  const playerTeam = useMemo(() => extractLivingCards(playerSlots), [playerSlots]);
+  const enemyTeam = useMemo(() => extractLivingCards(enemySlots), [enemySlots]);
 
-  const appendLogs = (newMsgs: string[]) => {
-    setLogs((prev) => [...newMsgs, ...prev]);
+  const activeAttacker = playerTeam[selectedAttackerIndex] ?? playerTeam[0] ?? null;
+  const activeTarget = enemyTeam[selectedTargetIndex] ?? enemyTeam[0] ?? null;
+
+  const hasEmptyPlayerSlot = useMemo(
+    () =>
+      playerSlots
+        .slice(0, slotCap)
+        .some((slot) => slot.occupant === null),
+    [playerSlots, slotCap]
+  );
+
+  const appendLogs = (entries: string[]) => {
+    setLogs((prev) => [...entries, ...prev].slice(0, 80));
   };
 
-  const applyEnemyLineup = () => {
-    const ids = battleMode === '1v1' ? [enemySlotOneId] : [enemySlotOneId, enemySlotTwoId];
-    const nextEnemies = ids.map((id) => {
-      const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[0];
-      return structuredClone(found);
-    });
-    setEnemyTeam(nextEnemies);
-    setSelectedTargetId(nextEnemies[0]?.id || '');
-    setTurn(1);
-    appendLogs([`Oponentes atualizados para ${battleMode}: ${nextEnemies.map((e) => e.name).join(' & ')}.`]);
-  };
+  const evaluateOutcome = (nextPlayerSlots: BoardSlot[], nextEnemySlots: BoardSlot[]) => {
+    const alivePlayers = extractLivingCards(nextPlayerSlots);
+    const aliveEnemies = extractLivingCards(nextEnemySlots);
+    const hasBenchDeploy = benchQueue.length > 0 && nextPlayerSlots.slice(0, slotCap).some((s) => s.occupant === null);
 
-  const handleUseSkill = (skill: CardSkill) => {
-    const attacker = playerTeam.find((c) => c.id === selectedAttackerId);
-    const target = enemyTeam.find((c) => c.id === selectedTargetId);
-
-    if (!attacker || !target) {
-      appendLogs(['Selecione o combatente ativo e o alvo antes de desferir a técnica.']);
-      return;
-    }
-    if (attacker.currentHp <= 0) {
-      appendLogs([`${attacker.name} está abatido e não pode agir.`]);
-      return;
-    }
-    if (!canTargetDefender(target)) {
-      appendLogs(['O alvo selecionado já sucumbiu. Escolha um oponente vivo.']);
-      return;
-    }
-
-    if (skill.id === 'solo-forbidden') {
-      const ritualRes = activateUtahimeRitual(attacker, battleMode, playerTeam);
-      appendLogs([ritualRes.message]);
-      if (ritualRes.success) {
-        setPlayerTeam((prev) => prev.map((c) => (c.id === attacker.id ? ritualRes.updatedUtahime : c)));
-      }
-      return;
-    }
-
-    const outcome = executeAttack(attacker, target, skill);
-    appendLogs(outcome.logMessages);
-
-    setPlayerTeam((prev) => prev.map((c) => (c.id === outcome.updatedAttacker.id ? outcome.updatedAttacker : c)));
-    let nextEnemyTeam = enemyTeam.map((c) => (c.id === outcome.updatedDefender.id ? outcome.updatedDefender : c));
-
-    const chosoCheck = checkChosoGriefAscension(nextEnemyTeam);
-    if (chosoCheck.logs.length > 0) {
-      appendLogs(chosoCheck.logs);
-      nextEnemyTeam = chosoCheck.updatedTeam;
-    }
-    setEnemyTeam(nextEnemyTeam);
-
-    const nextAliveTarget = nextEnemyTeam.find((c) => c.currentHp > 0);
-    if (nextAliveTarget && outcome.updatedDefender.currentHp <= 0) {
-      setSelectedTargetId(nextAliveTarget.id);
-    }
-
-    if (nextEnemyTeam.every((c) => c.currentHp <= 0)) {
-      appendLogs(['🏆 VITÓRIA! O campo foi expurgado com sucesso!']);
+    if (aliveEnemies.length === 0) {
+      setBattleOver('player');
       onBattleEnd('player');
+      appendLogs(['🏆 Vitória! Todos os alvos inimigos foram expurgados.']);
+      return true;
     }
+
+    if (alivePlayers.length === 0 && !hasBenchDeploy) {
+      setBattleOver('enemy');
+      onBattleEnd('enemy');
+      appendLogs(['💀 Derrota! Sua linha de frente caiu sem reservas disponíveis.']);
+      return true;
+    }
+
+    return false;
   };
 
-  const handlePassTurn = () => {
-    const playerProcessed = processTurnEnd(playerTeam);
-    const enemyProcessed = processTurnEnd(enemyTeam);
+  const handleDeployBenchCharacter = (characterId: string, targetSlotIndex: number) => {
+    if (battleOver) return;
+    if (targetSlotIndex >= slotCap) {
+      appendLogs([`Slot ${targetSlotIndex + 1} fora do limite do modo ${battleMode}.`]);
+      return;
+    }
 
-    appendLogs([
-      `--- Rodada ${turn} concluída. Iniciativa alternada ---`,
-      ...playerProcessed.logs,
-      ...enemyProcessed.logs,
-    ]);
+    const slot = playerSlots[targetSlotIndex];
+    if (!slot || slot.occupant !== null) {
+      appendLogs(['Escolha um espaço vazio no tabuleiro para posicionar a carta.']);
+      return;
+    }
 
-    setPlayerTeam(playerProcessed.updatedTeam);
-    setEnemyTeam(enemyProcessed.updatedTeam);
+    const card = benchQueue.find((c) => c.id === characterId);
+    if (!card) return;
 
-    const livingEnemies = enemyProcessed.updatedTeam.filter((e) => e.currentHp > 0);
-    const livingPlayers = playerProcessed.updatedTeam.filter((p) => p.currentHp > 0);
+    const nextSlots = playerSlots.map((s) =>
+      s.index === targetSlotIndex
+        ? { ...s, occupant: structuredClone(card), deployedAtTurn: turn }
+        : s
+    );
+
+    setPlayerSlots(nextSlots);
+    setBenchQueue((prev) => prev.filter((c) => c.id !== characterId));
+    setSelectedEquipTargetId((prev) => prev || card.id);
+    appendLogs([`📌 ${card.name} entrou em campo no espaço ${targetSlotIndex + 1} (turno ${turn}).`]);
+  };
+
+  const handleEquipSelectedItem = () => {
+    if (battleOver || !selectedItemId || !selectedEquipTargetId) return;
+
+    const result = equipItemToCharacter(playerTeam, inventory, selectedEquipTargetId, selectedItemId);
+    const nextSlots = syncTeamIntoSlots(playerSlots, result.updatedTeam, turn);
+
+    setPlayerSlots(nextSlots);
+    setInventory(result.updatedInventory);
+    setSelectedItemId(result.updatedInventory[0]?.id ?? '');
+    appendLogs([result.message]);
+  };
+
+  const handleTriggerUtahimeRitual = () => {
+    if (battleOver || !activeAttacker) return;
+    const ritual = activateUtahimeRitual(activeAttacker, battleMode, playerTeam);
+    if (!ritual.success) {
+      appendLogs([ritual.message]);
+      return;
+    }
+
+    const nextTeam = playerTeam.map((c) => (c.id === ritual.updatedUtahime.id ? ritual.updatedUtahime : c));
+    const nextSlots = syncTeamIntoSlots(playerSlots, nextTeam, turn);
+    setPlayerSlots(nextSlots);
+    appendLogs([ritual.message]);
+  };
+
+  const handleUseSkill = (skillIndex: number) => {
+    if (battleOver || !activeAttacker || !activeTarget) return;
+    const skill = activeAttacker.skills[skillIndex];
+    if (!skill) return;
+
+    const roundLogs: string[] = [];
+
+    const playerAttack = executeAttack(activeAttacker, activeTarget, skill);
+    roundLogs.push(...playerAttack.logMessages);
+
+    let nextPlayerTeam = playerTeam.map((c) =>
+      c.id === playerAttack.updatedAttacker.id ? playerAttack.updatedAttacker : c
+    );
+    let nextEnemyTeam = enemyTeam.map((c) =>
+      c.id === playerAttack.updatedDefender.id ? playerAttack.updatedDefender : c
+    );
+
+    if (skill.heal && skill.heal > 0) {
+      nextPlayerTeam = nextPlayerTeam.map((c) =>
+        c.id === playerAttack.updatedAttacker.id
+          ? { ...c, currentHp: Math.min(c.maxHp, c.currentHp + skill.heal) }
+          : c
+      );
+      roundLogs.push(`${playerAttack.updatedAttacker.name} recuperou ${skill.heal} HP.`);
+    }
+
+    const enemyGrief = checkChosoGriefAscension(nextEnemyTeam);
+    nextEnemyTeam = enemyGrief.updatedTeam;
+    roundLogs.push(...enemyGrief.logs);
+
+    let nextPlayerSlots = syncTeamIntoSlots(playerSlots, nextPlayerTeam, turn);
+    let nextEnemySlots = syncTeamIntoSlots(enemySlots, nextEnemyTeam, turn);
+
+    if (evaluateOutcome(nextPlayerSlots, nextEnemySlots)) {
+      setPlayerSlots(nextPlayerSlots);
+      setEnemySlots(nextEnemySlots);
+      appendLogs(roundLogs);
+      return;
+    }
+
+    const livingEnemies = extractLivingCards(nextEnemySlots);
+    const livingPlayers = extractLivingCards(nextPlayerSlots);
 
     if (livingEnemies.length > 0 && livingPlayers.length > 0) {
-      const aiAttacker = livingEnemies[0];
+      const aiActor = livingEnemies[Math.floor(Math.random() * livingEnemies.length)];
+      const aiSkill = aiActor.skills[0];
       const aiTarget = livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
-      const aiSkill = aiAttacker.skills[0];
-      const aiOutcome = executeAttack(aiAttacker, aiTarget, aiSkill);
 
-      appendLogs([`[Turno Inimigo] ${aiAttacker.name} ataca de volta!`, ...aiOutcome.logMessages]);
+      if (aiSkill && aiTarget) {
+        const aiAttack = executeAttack(aiActor, aiTarget, aiSkill);
+        roundLogs.push(...aiAttack.logMessages);
 
-      setEnemyTeam((prev) => prev.map((c) => (c.id === aiOutcome.updatedAttacker.id ? aiOutcome.updatedAttacker : c)));
-      let nextPlayerTeam = playerProcessed.updatedTeam.map((c) =>
-        c.id === aiOutcome.updatedDefender.id ? aiOutcome.updatedDefender : c
-      );
+        nextEnemyTeam = livingEnemies.map((c) =>
+          c.id === aiAttack.updatedAttacker.id ? aiAttack.updatedAttacker : c
+        );
+        nextPlayerTeam = livingPlayers.map((c) =>
+          c.id === aiAttack.updatedDefender.id ? aiAttack.updatedDefender : c
+        );
 
-      const griefPlayer = checkChosoGriefAscension(nextPlayerTeam);
-      if (griefPlayer.logs.length > 0) {
-        appendLogs(griefPlayer.logs);
-        nextPlayerTeam = griefPlayer.updatedTeam;
-      }
-      setPlayerTeam(nextPlayerTeam);
+        const playerGrief = checkChosoGriefAscension(nextPlayerTeam);
+        nextPlayerTeam = playerGrief.updatedTeam;
+        roundLogs.push(...playerGrief.logs);
 
-      if (nextPlayerTeam.every((c) => c.currentHp <= 0)) {
-        appendLogs(['☠️ DERROTA! Seus feiticeiros caíram em combate...']);
-        onBattleEnd('enemy');
+        nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, nextPlayerTeam, turn);
+        nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, nextEnemyTeam, turn);
       }
     }
 
-    setTurn((prev) => prev + 1);
+    const playerTurnEnd = processTurnEnd(extractLivingCards(nextPlayerSlots));
+    const enemyTurnEnd = processTurnEnd(extractLivingCards(nextEnemySlots));
+    roundLogs.push(...playerTurnEnd.logs, ...enemyTurnEnd.logs);
+
+    nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, playerTurnEnd.updatedTeam, turn);
+    nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, enemyTurnEnd.updatedTeam, turn);
+
+    const nextTurn = turn + 1;
+    const nextInventory = grantAlternatingItem(inventory, nextTurn);
+    if (nextInventory.length > inventory.length) {
+      const granted = nextInventory[nextInventory.length - 1];
+      roundLogs.push(`🎒 Turno ${nextTurn}: novo item recebido no inventário -> ${granted.name}.`);
+      if (!selectedItemId) {
+        setSelectedItemId(granted.id);
+      }
+    }
+
+    setPlayerSlots(nextPlayerSlots);
+    setEnemySlots(nextEnemySlots);
+    setInventory(nextInventory);
+    setTurn(nextTurn);
+    setSelectedTargetIndex(0);
+    appendLogs(roundLogs);
+
+    evaluateOutcome(nextPlayerSlots, nextEnemySlots);
   };
 
-  const activeAttacker = playerTeam.find((c) => c.id === selectedAttackerId);
-
   return (
-    <div className="arena-container">
-      <div className="arena-enemy-picker">
-        <span className="arena-enemy-picker__label">Oponentes ({battleMode}):</span>
-        <select
-          className="arena-enemy-select"
-          value={enemySlotOneId}
-          onChange={(e) => setEnemySlotOneId(e.target.value)}
-        >
-          {INITIAL_ROSTER.map((char) => (
-            <option key={char.id} value={char.id}>
-              {char.name} ({char.grade})
-            </option>
-          ))}
-        </select>
-
-        {battleMode === '2v2' && (
+    <section className="arena-root">
+      <header className="arena-topbar">
+        <div>
+          <h2>Tabuleiro Tático — {battleMode}</h2>
+          <p className="arena-meta">
+            Turno <strong>{turn}</strong> | Próximo item de turno: <strong>{5 - (turn % 5 || 5)}t</strong> | Espaços ativos: <strong>{playerTeam.length}/{slotCap}</strong>
+          </p>
+        </div>
+        <div className="arena-controls">
+          <label htmlFor="target-select">Alvo:</label>
           <select
+            id="target-select"
             className="arena-enemy-select"
-            value={enemySlotTwoId}
-            onChange={(e) => setEnemySlotTwoId(e.target.value)}
+            value={selectedTargetIndex}
+            onChange={(e) => setSelectedTargetIndex(Number(e.target.value))}
           >
-            {INITIAL_ROSTER.map((char) => (
-              <option key={char.id} value={char.id}>
-                {char.name} ({char.grade})
+            {enemyTeam.map((enemy, idx) => (
+              <option key={enemy.id} value={idx}>
+                {enemy.name} ({enemy.currentHp}/{enemy.maxHp} HP)
               </option>
             ))}
           </select>
-        )}
+        </div>
+      </header>
 
-        <button type="button" className="arena-enemy-apply-btn" onClick={applyEnemyLineup}>
-          Reiniciar com Oponentes
-        </button>
-      </div>
-
-      <div className="arena-battlefield-grid">
-        <div className="arena-team-zone player-side">
-          <h3 className="arena-zone-header">Seu Esquadrão (Aliados)</h3>
-          <div className="arena-cards-row">
-            {playerTeam.map((card) => {
-              const isSelected = selectedAttackerId === card.id;
-              const isFainted = card.currentHp <= 0;
+      <div className="arena-board-grid">
+        <div className="arena-side-panel">
+          <h3>Seu Tabuleiro (5 espaços · limite {battleMode})</h3>
+          <div className="arena-slots-grid">
+            {playerSlots.map((slot) => {
+              const card = slot.occupant;
+              const isLockedByMode = slot.index >= slotCap;
               return (
                 <div
-                  key={card.id}
-                  onClick={() => setSelectedAttackerId(card.id)}
-                  className={`arena-character-card ${isSelected ? 'is-selected-attacker' : ''} ${isFainted ? 'is-fainted' : ''}`}
+                  key={slot.index}
+                  className={`arena-slot-card ${isLockedByMode ? 'is-locked' : ''}`}
                 >
-                  <div className="arena-card-top-info">
-                    <span className="arena-card-name">{card.name}</span>
-                    <span className="arena-card-grade-tag">{card.grade}</span>
+                  <div className="arena-slot-header">
+                    <span>Espaço {slot.index + 1}</span>
+                    {isLockedByMode && <span className="arena-tag-badge">Bloqueado no {battleMode}</span>}
                   </div>
-                  <div className="arena-card-stats">
-                    HP: {card.currentHp}/{card.maxHp} | CE: {card.currentCe}/{card.maxCe}
-                  </div>
-                  {card.inTheZone && <span className="arena-tag-badge badge-zone">⚡ NA ZONA</span>}
-                  {card.isChantingUtahime && (
-                    <span className="arena-tag-badge badge-ritual">🎵 RITUAL ({card.utahimeChantTurns}/5)</span>
-                  )}
-                  {card.kokusenCooldownTurns > 0 && (
-                    <span className="arena-tag-badge arena-tag-badge--cooldown">
-                      Kokusen CD: {card.kokusenCooldownTurns}t
-                    </span>
-                  )}
-                  {card.isChantingUtahime && (
-                    <span className="arena-tag-badge arena-tag-badge--chant">
-                      Ritual: {card.utahimeChantTurns}/5t
-                    </span>
-                  )}
-                  {card.chosoBloodRageBonus > 0 && (
-                    <span className="arena-tag-badge badge-grief">🩸 LUTO (+{card.chosoBloodRageBonus})</span>
+                  {card ? (
+                    <>
+                      <strong>{card.name}</strong>
+                      <p className="arena-slot-stats">
+                        HP {card.currentHp}/{card.maxHp} · EA {card.currentCe}/{card.maxCe}
+                      </p>
+                      <p className="arena-slot-stats">
+                        {card.usesCeMitigation
+                          ? `Mitigação EA (Controle ${card.control})`
+                          : `Defesa Especial ${card.specialDefense}`}
+                      </p>
+                      <div className="arena-slot-badges">
+                        {card.kokusenCooldownTurns > 0 && (
+                          <span className="arena-tag-badge arena-tag-badge--cooldown">
+                            Kokusen CD: {card.kokusenCooldownTurns}t
+                          </span>
+                        )}
+                        {card.isChantingUtahime && (
+                          <span className="arena-tag-badge arena-tag-badge--chant">
+                            Ritual: {card.utahimeChantTurns}/5t
+                          </span>
+                        )}
+                        {card.chosoBloodRageBonus > 0 && (
+                          <span className="arena-tag-badge">+{card.chosoBloodRageBonus} ATQ</span>
+                        )}
+                        {card.equippedItems.length > 0 && (
+                          <span className="arena-tag-badge">Itens: {card.equippedItems.length}</span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="arena-slot-empty">Vazio — pronto para posicionamento gradual.</p>
                   )}
                 </div>
               );
             })}
           </div>
+        </div>
 
-          {activeAttacker && (
-            <div className="arena-skills-section">
-              <div className="arena-skills-heading">Habilidades de {activeAttacker.name}:</div>
-              <div className="arena-skills-list">
-                {activeAttacker.skills.map((skill) => (
+        <div className="arena-side-panel">
+          <h3>Tabuleiro Rival</h3>
+          <div className="arena-slots-grid">
+            {enemySlots.map((slot) => {
+              const card = slot.occupant;
+              return (
+                <div key={slot.index} className="arena-slot-card">
+                  <div className="arena-slot-header">
+                    <span>Espaço {slot.index + 1}</span>
+                  </div>
+                  {card ? (
+                    <>
+                      <strong>{card.name}</strong>
+                      <p className="arena-slot-stats">
+                        HP {card.currentHp}/{card.maxHp} · EA {card.currentCe}/{card.maxCe}
+                      </p>
+                      <div className="arena-slot-badges">
+                        {card.kokusenCooldownTurns > 0 && (
+                          <span className="arena-tag-badge arena-tag-badge--cooldown">
+                            Kokusen CD: {card.kokusenCooldownTurns}t
+                          </span>
+                        )}
+                        {card.isChantingUtahime && (
+                          <span className="arena-tag-badge arena-tag-badge--chant">
+                            Ritual: {card.utahimeChantTurns}/5t
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="arena-slot-empty">Sem ocupante.</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {benchQueue.length > 0 && (
+        <section className="arena-bench-panel">
+          <h3>Reserva / Posicionamento Gradual</h3>
+          <div className="arena-bench-list">
+            {benchQueue.map((card) => {
+              const firstOpenSlot = playerSlots.find((s) => s.index < slotCap && s.occupant === null);
+              return (
+                <div key={card.id} className="arena-bench-item">
+                  <span>{card.name} (HP {card.maxHp})</span>
                   <button
-                    key={skill.id}
-                    onClick={() => handleUseSkill(skill)}
-                    className="arena-skill-btn"
+                    type="button"
+                    disabled={!hasEmptyPlayerSlot || !firstOpenSlot || Boolean(battleOver)}
+                    onClick={() => firstOpenSlot && handleDeployBenchCharacter(card.id, firstOpenSlot.index)}
                   >
-                    <strong>{skill.name}</strong> ({skill.ceCost} CE)
-                    <div className="arena-skill-meta">
-                      Dano: {skill.damage} {skill.isKokusenEligible ? '• Pode Kokusen' : ''}
-                    </div>
+                    {firstOpenSlot ? `Entrar no Espaço ${firstOpenSlot.index + 1}` : 'Sem espaço'}
                   </button>
-                ))}
-              </div>
-            </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="arena-inventory-panel">
+        <h3>Inventário de Itens (A cada 5 turnos)</h3>
+        {inventory.length === 0 ? (
+          <p className="arena-slot-empty">Nenhum item acumulado ainda. Sobreviva até o turno 5 para receber o primeiro.</p>
+        ) : (
+          <div className="arena-inventory-controls">
+            <select
+              className="arena-enemy-select"
+              value={selectedItemId}
+              onChange={(e) => setSelectedItemId(e.target.value)}
+            >
+              {inventory.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} — {item.effectSummary}
+                </option>
+              ))}
+            </select>
+            <select
+              className="arena-enemy-select"
+              value={selectedEquipTargetId}
+              onChange={(e) => setSelectedEquipTargetId(e.target.value)}
+            >
+              {playerTeam.map((card) => (
+                <option key={card.id} value={card.id}>
+                  Equipar em: {card.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={handleEquipSelectedItem} disabled={Boolean(battleOver)}>
+              Equipar Carta
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="arena-actions-panel">
+        <div className="arena-attacker-bar">
+          <label htmlFor="attacker-select">Atuante:</label>
+          <select
+            id="attacker-select"
+            className="arena-enemy-select"
+            value={selectedAttackerIndex}
+            onChange={(e) => setSelectedAttackerIndex(Number(e.target.value))}
+          >
+            {playerTeam.map((card, idx) => (
+              <option key={card.id} value={idx}>
+                {card.name} (EA {card.currentCe}/{card.maxCe})
+              </option>
+            ))}
+          </select>
+
+          {activeAttacker?.id === 'utahime-iori' && (
+            <button type="button" onClick={handleTriggerUtahimeRitual} disabled={Boolean(battleOver)}>
+              Iniciar Ritual 5v5
+            </button>
           )}
         </div>
 
-        <div className="arena-team-zone enemy-side">
-          <h3 className="arena-zone-header">Oponentes Amaldiçoados (Alvo)</h3>
-          <div className="arena-cards-row">
-            {enemyTeam.map((card) => {
-              const isSelected = selectedTargetId === card.id;
-              const isFainted = card.currentHp <= 0;
-              return (
-                <div
-                  key={card.id}
-                  onClick={() => setSelectedTargetId(card.id)}
-                  className={`arena-character-card ${isSelected ? 'is-selected-target' : ''} ${isFainted ? 'is-fainted' : ''}`}
-                >
-                  <div className="arena-card-top-info">
-                    <span className="arena-card-name">{card.name}</span>
-                    <span className="arena-card-grade-tag">{card.grade}</span>
-                  </div>
-                  <div className="arena-card-stats">
-                    HP: {card.currentHp}/{card.maxHp} | CE: {card.currentCe}/{card.maxCe}
-                  </div>
-                  {card.kokusenCooldownTurns > 0 && (
-                    <span className="arena-tag-badge arena-tag-badge--cooldown">
-                      Kokusen CD: {card.kokusenCooldownTurns}t
-                    </span>
-                  )}
-                  {card.isChantingUtahime && (
-                    <span className="arena-tag-badge arena-tag-badge--chant">
-                      Ritual: {card.utahimeChantTurns}/5t
-                    </span>
-                  )}
-                  {card.chosoBloodRageBonus > 0 && (
-                    <span className="arena-tag-badge badge-grief">🩸 LUTO (+{card.chosoBloodRageBonus} ATK)</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+        <div className="arena-skills-row">
+          {activeAttacker?.skills.map((skill, idx) => (
+            <button
+              key={skill.id}
+              type="button"
+              disabled={Boolean(battleOver) || activeAttacker.currentCe < skill.ceCost}
+              onClick={() => handleUseSkill(idx)}
+            >
+              {skill.name} · {skill.ceCost} EA · {skill.damage} Dano
+            </button>
+          ))}
         </div>
-      </div>
+      </section>
 
-      <div className="arena-controls-panel">
-        <button onClick={handlePassTurn} className="arena-pass-turn-btn">
-          Passar Turno (Rodada {turn})
-        </button>
-      </div>
-
-      <div className="arena-log-card">
-        <div className="arena-log-title">Registro da Cortina de Combate:</div>
-        {logs.map((log, idx) => (
-          <div
-            key={idx}
-            className={`arena-log-entry ${log.includes('KOKUSEN') ? 'log-kokusen' : log.includes('LUTO') ? 'log-grief' : ''}`}
-          >
-            {log}
-          </div>
-        ))}
-      </div>
-    </div>
+      <section className="arena-log-panel">
+        <h3>Registro de Combate</h3>
+        <ul>
+          {logs.map((entry, idx) => (
+            <li key={`${idx}-${entry.slice(0, 12)}`}>{entry}</li>
+          ))}
+        </ul>
+      </section>
+    </section>
   );
 };
 
-
+export default BattleArena;
