@@ -36,9 +36,42 @@ create table if not exists public.match_history (
   played_at timestamptz not null default now()
 );
 
+create table if not exists public.invite_codes (
+  code text primary key,
+  created_by text not null,
+  allowed_email text,
+  max_uses integer not null default 1 check (max_uses > 0),
+  uses_count integer not null default 0 check (uses_count >= 0),
+  active boolean not null default true,
+  used_by jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.invite_codes
+  add column if not exists allowed_email text;
+
+create index if not exists invite_codes_allowed_email_idx
+  on public.invite_codes (lower(allowed_email));
+
+create table if not exists public.invite_requests (
+  id text primary key,
+  requester_name text not null,
+  requester_email text not null,
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  issued_code text,
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz
+);
+
+create unique index if not exists invite_requests_pending_email_idx
+  on public.invite_requests (lower(requester_email))
+  where status = 'pending';
+
 alter table public.player_profiles enable row level security;
 alter table public.game_rooms enable row level security;
 alter table public.match_history enable row level security;
+alter table public.invite_codes enable row level security;
+alter table public.invite_requests enable row level security;
 
 drop policy if exists "profiles_all_anon" on public.player_profiles;
 create policy "profiles_all_anon" on public.player_profiles
@@ -59,6 +92,22 @@ create policy "rooms_update_anon" on public.game_rooms
 drop policy if exists "history_all_anon" on public.match_history;
 create policy "history_all_anon" on public.match_history
   for all using (true) with check (true);
+
+drop policy if exists "invites_select_anon" on public.invite_codes;
+create policy "invites_select_anon" on public.invite_codes
+  for select using (true);
+
+drop policy if exists "invite_requests_select_anon" on public.invite_requests;
+create policy "invite_requests_select_anon" on public.invite_requests
+  for select using (true);
+
+drop policy if exists "invite_requests_insert_anon" on public.invite_requests;
+create policy "invite_requests_insert_anon" on public.invite_requests
+  for insert with check (status = 'pending');
+
+drop policy if exists "invite_requests_update_anon" on public.invite_requests;
+create policy "invite_requests_update_anon" on public.invite_requests
+  for update using (true) with check (true);
 
 create or replace function public.create_game_room_rpc(
   p_id text,
@@ -145,43 +194,16 @@ begin
 end;
 $$;
 
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_publication_tables
-    where pubname = 'supabase_realtime'
-      and schemaname = 'public'
-      and tablename = 'game_rooms'
-  ) then
-    alter publication supabase_realtime add table public.game_rooms;
-  end if;
-end $$;
-
-create table if not exists public.invite_codes (
-  code text primary key,
-  created_by text not null,
-  max_uses integer not null default 1 check (max_uses > 0),
-  uses_count integer not null default 0 check (uses_count >= 0),
-  active boolean not null default true,
-  used_by jsonb not null default '[]'::jsonb,
-  created_at timestamptz not null default now()
-);
-
-alter table public.invite_codes enable row level security;
-
-drop policy if exists "invites_select_anon" on public.invite_codes;
-create policy "invites_select_anon" on public.invite_codes
-  for select using (true);
-
 create or replace function public.create_invite_code_rpc(
   p_code text,
   p_created_by text,
-  p_max_uses integer default 1
+  p_max_uses integer default 1,
+  p_allowed_email text default null
 )
 returns table (
   code text,
   created_by text,
+  allowed_email text,
   max_uses integer,
   uses_count integer,
   active boolean,
@@ -193,12 +215,14 @@ set search_path = public
 as $$
 declare
   v_clean text := upper(trim(p_code));
+  v_email text := nullif(lower(trim(coalesce(p_allowed_email, ''))), '');
 begin
-  insert into public.invite_codes (code, created_by, max_uses)
-  values (v_clean, p_created_by, greatest(1, coalesce(p_max_uses, 1)))
+  insert into public.invite_codes (code, created_by, allowed_email, max_uses)
+  values (v_clean, p_created_by, v_email, greatest(1, coalesce(p_max_uses, 1)))
   returning
     invite_codes.code,
     invite_codes.created_by,
+    invite_codes.allowed_email,
     invite_codes.max_uses,
     invite_codes.uses_count,
     invite_codes.active,
@@ -208,7 +232,8 @@ $$;
 
 create or replace function public.redeem_invite_code_rpc(
   p_code text,
-  p_username text
+  p_username text,
+  p_email text default null
 )
 returns table (
   ok boolean,
@@ -220,6 +245,7 @@ set search_path = public
 as $$
 declare
   v_clean text := upper(trim(p_code));
+  v_email text := lower(trim(coalesce(p_email, '')));
   v_inv public.invite_codes%rowtype;
 begin
   select * into v_inv
@@ -230,6 +256,13 @@ begin
   if not found or not v_inv.active then
     return query select false, 'Código de convite inválido ou revogado.';
     return;
+  end if;
+
+  if v_inv.allowed_email is not null and btrim(v_inv.allowed_email) <> '' then
+    if v_email = '' or lower(btrim(v_inv.allowed_email)) <> v_email then
+      return query select false, 'Este código está vinculado a outro e-mail autorizado.';
+      return;
+    end if;
   end if;
 
   if v_inv.uses_count >= v_inv.max_uses then
@@ -247,3 +280,16 @@ begin
   return query select true, null::text;
 end;
 $$;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'game_rooms'
+  ) then
+    alter publication supabase_realtime add table public.game_rooms;
+  end if;
+end $$;
