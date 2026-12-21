@@ -18,7 +18,8 @@ import {
 
 interface HexBoardArenaProps {
   roster: CharacterCard[];
-  onAttackTarget?: (attackerId: string, defenderId: string, skillRange: number) => void;
+  playerDeck?: CharacterCard[];
+  enemyDeck?: CharacterCard[];
 }
 
 function hexPoints(cx: number, cy: number, radius: number): string {

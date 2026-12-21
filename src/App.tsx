@@ -467,7 +467,11 @@ export function App() {
             {arenaTab === 'tazos' ? (
               <TazosSheet roster={INITIAL_ROSTER} />
             ) : arenaTab === 'culling' ? (
-              <HexBoardArena roster={INITIAL_ROSTER} />
+              <HexBoardArena
+                roster={INITIAL_ROSTER}
+                playerDeck={activeTeams.player}
+                enemyDeck={activeTeams.enemy}
+              />
             ) : (
               <BattleArena
                 key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${matchSessionId}`}
