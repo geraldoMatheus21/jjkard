@@ -9,6 +9,7 @@ import {
   pickAiAction,
   grantAlternatingItem,
   modeSlotCap,
+  ensureUniversalCombatLoadout,
   processTurnEnd,
 } from '../engine/battleRules';
 import { createInitialDeckState, drawFromDeck, consumeCardFromHand } from '../engine/deckBuilder';
@@ -82,11 +83,19 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   pvpEvents = [],
 }) => {
   const slotCap = modeSlotCap(battleMode);
+  const normalizedPlayerTeam = useMemo(
+    () => playerInitialTeam.map((card) => ensureUniversalCombatLoadout(card)),
+    [playerInitialTeam]
+  );
+  const normalizedEnemyTeam = useMemo(
+    () => enemyInitialTeam.map((card) => ensureUniversalCombatLoadout(card)),
+    [enemyInitialTeam]
+  );
 
   const [turn, setTurn] = useState(1);
-  const [deckState, setDeckState] = useState(() => createInitialDeckState(playerInitialTeam, 4));
-  const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam, slotCap));
-  const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam, slotCap));
+  const [deckState, setDeckState] = useState(() => createInitialDeckState(normalizedPlayerTeam, 4));
+  const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedPlayerTeam, slotCap));
+  const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedEnemyTeam, slotCap));
   const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>
     [...playerInitialTeam, ...enemyInitialTeam]
       .filter((c) => c.currentHp <= 0)

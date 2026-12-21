@@ -278,3 +278,98 @@ export function pickAiAction(
   if (!actor || !target || !skill) return null;
   return { actor, skill, target };
 }
+
+
+export interface MartialArtPreset {
+  id: string;
+  name: string;
+  ceCost: number;
+  damage: number;
+  heal: number;
+  isKokusenEligible: boolean;
+  description: string;
+}
+
+export const UNIVERSAL_MARTIAL_ARTS_SKILLS: MartialArtPreset[] = [
+  {
+    id: 'base-strike-punch',
+    name: 'Soco / Golpe Base',
+    ceCost: 0,
+    damage: 14,
+    heal: 0,
+    isKokusenEligible: true,
+    description: 'Ataque corpo a corpo padr?o de qualquer lutador. Sem custo de EA.',
+  },
+  {
+    id: 'martial-arts-rush',
+    name: 'Artes Marciais: Sequ?ncia CQC',
+    ceCost: 0,
+    damage: 18,
+    heal: 0,
+    isKokusenEligible: true,
+    description: 'Combina??o de golpes f?sicos, bloqueio e press?o em curta dist?ncia.',
+  },
+  {
+    id: 'martial-arts-sweep',
+    name: 'Artes Marciais: Chave e Queda',
+    ceCost: 0,
+    damage: 16,
+    heal: 0,
+    isKokusenEligible: false,
+    description: 'Imobiliza??o e contra-ataque t?cnico para quebrar o ritmo do alvo.',
+  },
+];
+
+export const MAKI_SOUL_SPLIT_KATANA = {
+  id: 'split-soul-katana-tosama',
+  name: 'Espada Alma Dividida (Tosama Grande)',
+  slotType: 'relic' as const,
+  effectSummary: 'Ferramenta amaldi?oada de Grau Especial: ignora parte da guarda f?sica e corta direto a alma.',
+};
+
+export function isMakiCharacter(card: Pick<CharacterCard, 'id' | 'name'>): boolean {
+  const hay = `${card.id} ${card.name}`.toLowerCase();
+  return hay.includes('maki');
+}
+
+export function ensureUniversalCombatLoadout(card: CharacterCard): CharacterCard {
+  const isMaki = isMakiCharacter(card);
+  const existingIds = new Set(card.skills.map((sk) => sk.id));
+
+  const baseSkills = UNIVERSAL_MARTIAL_ARTS_SKILLS.map((preset) => {
+    if (!isMaki) return { ...preset, imageUrl: card.imageUrl };
+    const specialScale = preset.id === 'martial-arts-rush' ? 2.4 : 2.1;
+    return {
+      ...preset,
+      id: `${preset.id}-special`,
+      name: `${preset.name} (N?vel Especial)`,
+      ceCost: 0,
+      damage: Math.round(preset.damage * specialScale),
+      description: `${preset.description} Restri??o Celestial: for?a de N?vel Especial sem EA.`,
+      imageUrl: card.imageUrl,
+    };
+  });
+
+  const mergedSkills = [
+    ...baseSkills.filter((sk) => !existingIds.has(sk.id)),
+    ...card.skills,
+  ];
+
+  const hasTosama = card.equippedItems.some(
+    (item) => item.id === MAKI_SOUL_SPLIT_KATANA.id || /tosama|alma dividida|split.?soul/i.test(item.name)
+  );
+
+  const equippedItems =
+    isMaki && !hasTosama
+      ? [MAKI_SOUL_SPLIT_KATANA, ...card.equippedItems]
+      : card.equippedItems;
+
+  return {
+    ...card,
+    currentCe: isMaki ? 0 : card.currentCe,
+    maxCe: isMaki ? 0 : card.maxCe,
+    attack: isMaki ? Math.max(card.attack, 38) : card.attack,
+    skills: mergedSkills,
+    equippedItems,
+  };
+}

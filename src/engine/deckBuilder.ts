@@ -1,4 +1,5 @@
 ﻿import type { BoardItem, CharacterCard, DeckActionCard } from '../types/jjk';
+import { ensureUniversalCombatLoadout } from './battleRules';
 
 export interface PactOffer {
   id: string;
@@ -28,7 +29,8 @@ export interface PlayerDeckBundle {
 export function buildDeckFromTeam(team: CharacterCard[]): DeckActionCard[] {
   const deck: DeckActionCard[] = [];
 
-  for (const card of team) {
+  for (const rawCard of team) {
+    const card = ensureUniversalCombatLoadout(rawCard);
     for (const skill of card.skills) {
       deck.push({
         id: `${card.id}__${skill.id}`,
