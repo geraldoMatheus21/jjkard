@@ -469,15 +469,6 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
           type="button"
           className={`app-nav-btn ${ceInfusionEnabled ? 'is-active' : ''}`}
           onClick={() => setCeInfusionEnabled((prev) => !prev)}
-            {activeAttacker && (
-              <button
-                type="button"
-                className="app-nav-btn"
-                onClick={() => equipWeaponToCharacter(activeAttacker.id, TOSAMA_ITEM.id)}
-              >
-                {isHeavenlyRestriction(activeAttacker) ? `Equipar ${TOSAMA_ITEM.name}` : 'Equipar Ferramenta'}
-              </button>
-            )}
           title="Alterna o refor?o de Energia Amaldi?oada nos golpes"
         >
           EA: {ceInfusionEnabled ? 'Ligada' : 'Desligada'}
@@ -799,6 +790,15 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                         ? `Entrar no Espaço ${firstOpenSlot.index + 1}`
                         : 'Sem espaço'}
                   </button>
+                  {activeAttacker && (
+                    <button
+                      type="button"
+                      className="app-nav-btn"
+                      onClick={() => equipWeaponToCharacter(activeAttacker.id, TOSAMA_ITEM.id)}
+                    >
+                      {isHeavenlyRestriction(activeAttacker) ? `Equipar ${TOSAMA_ITEM.name}` : 'Equipar Ferramenta'}
+                    </button>
+                  )}
                 </div>
               );
             })}
