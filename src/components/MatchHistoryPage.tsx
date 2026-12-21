@@ -1,9 +1,9 @@
-﻿import type { PlayerProfile } from '../types/jjk';
+﻿import type { BattleMode, PlayerProfile } from '../types/jjk';
 import '../styles/MatchHistoryPage.css';
 
 export interface MatchLogEntry {
   id: string;
-  mode: '1v1' | '2v2';
+  mode: BattleMode;
   result: 'WIN' | 'LOSS';
   timestamp: string;
 }
@@ -50,3 +50,4 @@ export function MatchHistoryPage({
     </section>
   );
 }
+
