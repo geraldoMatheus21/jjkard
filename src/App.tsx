@@ -77,6 +77,7 @@ export function App() {
   const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
   const [pvpEvents, setPvpEvents] = useState<PvpBroadcastEvent[]>([]);
   const [arenaTab, setArenaTab] = useState<'classic' | 'culling' | 'tazos'>('classic');
+  const [adminPlayMode, setAdminPlayMode] = useState(true);
   const realtimeSubRef = useRef<RoomRealtimeSubscription | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
     const initial = readLocalProfile();
@@ -190,9 +191,14 @@ export function App() {
     setActiveTab('home');
   };
 
-  if (isAdmin(profile)) {
+  if (isAdmin(profile) && !adminPlayMode) {
     return (
       <main className="app-shell">
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+          <button type="button" className="app-nav-btn" onClick={() => setAdminPlayMode(true)}>
+            Ir para o Jogo / Arena
+          </button>
+        </div>
         <AdminSaasPanel adminUsername={profile.username} onLogout={handleLogout} />
       </main>
     );
@@ -328,6 +334,45 @@ export function App() {
         </button>
         <button
           type="button"
+          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '1v1' ? 'is-active' : ''}`}
+          onClick={() => {
+            setArenaTab('classic');
+            startBattle('1v1');
+          }}
+        >
+          Arena 1v1
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '2v2' ? 'is-active' : ''}`}
+          onClick={() => {
+            setArenaTab('classic');
+            startBattle('2v2');
+          }}
+        >
+          Arena 2v2
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '5v5' ? 'is-active' : ''}`}
+          onClick={() => {
+            setArenaTab('classic');
+            startBattle('5v5');
+          }}
+        >
+          Arena 5v5
+        </button>
+        {isAdmin(profile) && (
+          <button
+            type="button"
+            className="app-nav-btn"
+            onClick={() => setAdminPlayMode(false)}
+          >
+            Painel Admin
+          </button>
+        )}
+        <button
+          type="button"
           className="app-nav-btn"
           onClick={handleLogout}
         >
@@ -382,7 +427,13 @@ export function App() {
 
         {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
-        {effectiveTab === 'arena' && matchTeams && (
+        {effectiveTab === 'arena' && (() => {
+          const teamSize = battleMode === '1v1' ? 1 : battleMode === '2v2' ? 2 : 5;
+          const activeTeams = matchTeams ?? {
+            player: dealRandomDecks(INITIAL_ROSTER, teamSize),
+            enemy: dealRandomDecks(INITIAL_ROSTER, teamSize),
+          };
+          return (
           <>
             <div style={{ display: 'flex', gap: 8, margin: '8px 0 12px' }}>
               <button type="button" onClick={() => setArenaTab('classic')}>
@@ -401,8 +452,8 @@ export function App() {
               <BattleArena
                 key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${matchSessionId}`}
                 battleMode={battleMode}
-                playerInitialTeam={matchTeams.player}
-                enemyInitialTeam={matchTeams.enemy}
+                playerInitialTeam={activeTeams.player}
+                enemyInitialTeam={activeTeams.enemy}
                 onBattleEnd={handleBattleEnd}
                 onExitArena={handleExitArena}
                 roomId={activeRoom?.id}
@@ -416,7 +467,8 @@ export function App() {
               />
             )}
           </>
-        )}
+        );
+        })()}
       </Suspense>
 
       {effectiveTab === 'history' && (
