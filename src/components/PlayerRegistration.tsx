@@ -161,6 +161,13 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
     }
 
     if (!isSupabaseConfigured || !supabase) {
+      const localBans = JSON.parse(
+        localStorage.getItem('JJK_CARD_RPG_LOCAL_BANS') ?? '[]'
+      ) as string[];
+      if (localBans.some((name) => name.toLowerCase() === fallbackUser.toLowerCase())) {
+        setError('Esta conta foi banida.');
+        return;
+      }
       const local = readLocalProfile();
       const profile: PlayerProfile = local ?? {
         id: `local-${cleanEmail}`,
@@ -190,9 +197,15 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
 
       const { data: existing } = await supabase
         .from('player_profiles')
-        .select('id, username, role, selected_team_ids, selected_deck_card_ids, victories, defeats')
+        .select('id, username, role, banned, selected_team_ids, selected_deck_card_ids, victories, defeats')
         .eq('id', data.user.id)
         .maybeSingle();
+
+      if (existing?.banned) {
+        await supabase.auth.signOut();
+        setError('Esta conta foi banida.');
+        return;
+      }
 
       const authenticatedRole: 'player' | 'admin' =
         existing?.role === 'admin' ? 'admin' : 'player';

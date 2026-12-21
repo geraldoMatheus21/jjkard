@@ -1,7 +1,7 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { CharacterCard } from '../types/jjk';
 import { buildAllRosterDeckBundles } from '../engine/deckBuilder';
-import { buildCharacterDeckSheet } from '../engine/deckCooldown';
+import { computeBaseCooldown } from '../engine/deckCooldown';
 import { JjkCard } from './JjkCard';
 import './DecksInspector.css';
 
@@ -11,24 +11,17 @@ interface DecksInspectorProps {
 
 export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
   const bundles = useMemo(() => buildAllRosterDeckBundles(roster), [roster]);
-  const [selectedDeckId, setSelectedDeckId] = useState<string>(() => bundles[0]?.deckId ?? '');
+  const [selectedCharacter, setSelectedCharacter] = useState<CharacterCard | null>(null);
   const [previewSide, setPreviewSide] = useState<'player' | 'enemy'>('player');
 
-  const activeBundle = bundles.find((b) => b.deckId === selectedDeckId) ?? bundles[0];
-  const activeSheet = useMemo(() => {
-    if (!activeBundle) return null;
-    return buildCharacterDeckSheet(activeBundle.owner, previewSide, {});
-  }, [activeBundle, previewSide]);
-
   const teamColor = previewSide === 'player' ? '#3b82f6' : '#ef4444';
-  const teamLabel = previewSide === 'player' ? 'Time Azul (Aliado)' : 'Time Vermelho (Inimigo)';
 
   return (
     <section className="decks-inspector-root">
       <header className="decks-inspector-header">
         <div>
-          <h2>Catálogo de Decks ({bundles.length})</h2>
-          <p>Detalhamento completo de técnicas, cooldown base, equipamentos e cores de time.</p>
+          <h2>Decks dos Personagens ({bundles.length})</h2>
+          <p>Clique em um personagem para ver seus status base e todas as cartas de habilidade.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button
@@ -37,7 +30,7 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
             style={{ borderColor: '#3b82f6', color: '#93c5fd' }}
             onClick={() => setPreviewSide('player')}
           >
-            Azul (Aliado)
+            Azul
           </button>
           <button
             type="button"
@@ -45,129 +38,114 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
             style={{ borderColor: '#ef4444', color: '#fca5a5' }}
             onClick={() => setPreviewSide('enemy')}
           >
-            Vermelho (Inimigo)
+            Vermelho
           </button>
         </div>
       </header>
 
-      <div className="decks-inspector-grid">
-        <aside className="decks-list-panel">
-          {bundles.map((bundle) => {
-            const attrs = bundle.attributeSummary;
-            const isActive = activeBundle?.deckId === bundle.deckId;
-            return (
-              <button
-                key={bundle.deckId}
-                type="button"
-                className={`deck-list-item ${isActive ? 'is-active' : ''}`}
-                style={{ borderLeft: `4px solid ${teamColor}` }}
-                onClick={() => setSelectedDeckId(bundle.deckId)}
-              >
-                <div className="deck-list-top">
-                  <strong style={{ color: teamColor }}>{bundle.owner.name}</strong>
-                  <span>Grau {bundle.owner.grade}</span>
+      <div className="decks-character-grid">
+        {bundles.map((bundle) => {
+          const character = bundle.owner;
+          return (
+            <button
+              type="button"
+              key={bundle.deckId}
+              className="arena-slot-card decks-character-card"
+              style={{ borderColor: teamColor }}
+              onClick={() => setSelectedCharacter(character)}
+            >
+              <div className="arena-slot-header">
+                <span>{character.affiliation}</span>
+                <span className="arena-tag-badge">Grau {character.grade}</span>
+              </div>
+              <strong style={{ color: teamColor }}>{character.name}</strong>
+              <p className="arena-slot-stats">
+                HP {character.currentHp}/{character.maxHp} · EA {character.currentCe}/{character.maxCe}
+              </p>
+              <p className="arena-slot-stats">Clique para ver deck ({character.skills.length} habilidades)</p>
+              {character.equippedItems.length > 0 && (
+                <div className="arena-slot-badges">
+                  <span className="arena-tag-badge">Itens: {character.equippedItems.length}</span>
                 </div>
-                <div className="deck-attrs-line">
-                  <span>HP {attrs.hp}</span>
-                  <span>EA {attrs.maxCe}</span>
-                  <span>ATQ {attrs.attack}</span>
-                  <span>DEF {attrs.defense}</span>
-                  <span>CTR {attrs.control}</span>
-                  <span>DEF.ESP {attrs.specialDefense}</span>
-                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {selectedCharacter && (
+        <div
+          className="decks-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedCharacter(null);
+          }}
+        >
+          <section
+            className="decks-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="decks-modal-title"
+            style={{ borderColor: teamColor }}
+          >
+            <div className="decks-modal-header">
+              <div>
+                <span className="portal-eyebrow">STATUS BASE</span>
+                <h2 id="decks-modal-title" style={{ color: teamColor, margin: '4px 0 0' }}>
+                  {selectedCharacter.name}
+                </h2>
+              </div>
+              <button type="button" className="portal-btn" onClick={() => setSelectedCharacter(null)}>
+                Fechar
               </button>
-            );
-          })}
-        </aside>
-
-        {activeBundle && activeSheet && (
-          <div className="deck-detail-panel">
-            <div className="deck-summary-card" style={{ borderColor: teamColor }}>
-              <h3 style={{ color: teamColor }}>
-                {activeBundle.owner.name} — {teamLabel}
-              </h3>
-              <div className="deck-attrs-grid">
-                <div><strong>HP:</strong> {activeBundle.attributeSummary.hp}</div>
-                <div><strong>EA Máx:</strong> {activeBundle.attributeSummary.maxCe}</div>
-                <div><strong>Ataque:</strong> {activeBundle.attributeSummary.attack}</div>
-                <div><strong>Defesa:</strong> {activeBundle.attributeSummary.defense}</div>
-                <div><strong>Controle:</strong> {activeBundle.attributeSummary.control}</div>
-                <div><strong>Def. Especial:</strong> {activeBundle.attributeSummary.specialDefense}</div>
-                <div><strong>Dano Total:</strong> {activeBundle.totalDamage}</div>
-                <div><strong>Custo EA Total:</strong> {activeBundle.totalCeCost}</div>
-              </div>
-
-              <div style={{ marginTop: 12 }}>
-                <strong style={{ color: teamColor }}>
-                  Técnicas ({activeSheet.techniques.length})
-                </strong>
-                <ul className="portal-about-list">
-                  {activeSheet.techniques.map((tech) => (
-                    <li key={tech.id} style={{ color: teamColor }}>
-                      <strong>{tech.name}</strong> · Custo {tech.ceCost} EA · Dano {tech.damage} · CD {tech.cooldownMax}t
-                      {tech.isKokusenEligible ? ' · Kokusen' : ''}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div style={{ marginTop: 12 }}>
-                <strong style={{ color: teamColor }}>
-                  Equipamentos do Deck ({activeSheet.equipment.length})
-                </strong>
-                {activeSheet.equipment.length === 0 ? (
-                  <p className="portal-muted">Sem equipamento fixo neste deck; recebe itens nas rodadas pares.</p>
-                ) : (
-                  <ul className="portal-about-list">
-                    {activeSheet.equipment.map((eq) => (
-                      <li key={eq.id} style={{ color: teamColor }}>
-                        <strong>{eq.name}</strong> — {eq.description}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
             </div>
 
-            <div className="deck-cards-showcase">
-              <JjkCard
-                title={activeBundle.owner.name}
-                categoryLabel={previewSide === 'player' ? 'AZUL · FEITICEIRO' : 'VERMELHO · ALVO'}
-                mainBadgeValue={
-                  activeBundle.owner.usesCeMitigation
-                    ? activeBundle.owner.maxCe
-                    : activeBundle.owner.specialDefense
-                }
-                subBadgeTop={activeBundle.owner.attack}
-                subBadgeBottom={activeBundle.owner.defense}
-                imageUrl={activeBundle.owner.imageUrl}
-                artInitials={activeBundle.owner.name.slice(0, 2).toUpperCase()}
-                artSubtitle={`${teamLabel} · ${activeBundle.owner.affiliation}`}
-                accentColor={teamColor}
-                description={`HP ${activeBundle.owner.maxHp} · CTR ${activeBundle.owner.control}`}
-                footerCode={`${previewSide === 'player' ? 'TEAM-BLUE' : 'TEAM-RED'} | ${activeBundle.owner.id.toUpperCase()}`}
-              />
+            <div className="decks-status-grid">
+              <div><strong>HP</strong><span>{selectedCharacter.maxHp}</span></div>
+              <div><strong>EA máximo</strong><span>{selectedCharacter.maxCe}</span></div>
+              <div><strong>Ataque</strong><span>{selectedCharacter.attack}</span></div>
+              <div><strong>Defesa</strong><span>{selectedCharacter.defense}</span></div>
+              <div><strong>Controle</strong><span>{selectedCharacter.control}</span></div>
+              <div><strong>Defesa especial</strong><span>{selectedCharacter.specialDefense}</span></div>
+              <div><strong>Grau</strong><span>{selectedCharacter.grade}</span></div>
+              <div><strong>Afiliacao</strong><span>{selectedCharacter.affiliation}</span></div>
+            </div>
 
-              {activeSheet.techniques.map((card) => (
+            <h3>Habilidades ({selectedCharacter.skills.length})</h3>
+            <div className="decks-skills-grid">
+              {selectedCharacter.skills.map((skill) => (
                 <JjkCard
-                  key={card.id}
-                  title={card.name}
-                  categoryLabel={card.isKokusenEligible ? 'KOKUSEN' : 'TÉCNICA'}
-                  mainBadgeValue={card.ceCost}
-                  subBadgeTop={card.damage}
-                  subBadgeBottom={card.cooldownMax}
-                  imageUrl={card.imageUrl}
-                  artInitials={card.name.slice(0, 2).toUpperCase()}
-                  artSubtitle={card.ownerName}
+                  key={skill.id}
+                  title={skill.name}
+                  categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
+                  mainBadgeValue={skill.ceCost}
+                  subBadgeTop={skill.damage}
+                  subBadgeBottom={computeBaseCooldown({
+                    id: skill.id,
+                    ownerId: selectedCharacter.id,
+                    ownerName: selectedCharacter.name,
+                    name: skill.name,
+                    kind: 'technique',
+                    ceCost: skill.ceCost,
+                    damage: skill.damage,
+                    heal: skill.heal,
+                    isKokusenEligible: skill.isKokusenEligible,
+                    accentColor: teamColor,
+                    description: skill.description,
+                  })}
+                  pipsCount={skill.isKokusenEligible ? 5 : 3}
+                  imageUrl={skill.imageUrl}
+                  artInitials={skill.name.slice(0, 2).toUpperCase()}
+                  artSubtitle={selectedCharacter.name}
                   accentColor={teamColor}
-                  description={`${card.description} (CD: ${card.cooldownMax} turnos)`}
-                  footerCode={`EA ${card.ceCost} | DMG ${card.damage} | CD ${card.cooldownMax}T`}
+                  description={skill.description}
+                  footerCode={`EA ${skill.ceCost} | DMG ${skill.damage}${skill.heal ? ` | HEAL ${skill.heal}` : ''}`}
                 />
               ))}
             </div>
-          </div>
-        )}
-      </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 };

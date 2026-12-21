@@ -13,6 +13,9 @@ create table if not exists public.player_profiles (
 alter table public.player_profiles
   add column if not exists role text not null default 'player';
 
+alter table public.player_profiles
+  add column if not exists banned boolean not null default false;
+
 do $$
 begin
   if not exists (
@@ -104,6 +107,30 @@ create policy "profiles_update_own" on public.player_profiles
   for update using (auth.uid()::text = id)
   with check (auth.uid()::text = id);
 
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.player_profiles
+    where id = auth.uid()::text
+      and role = 'admin'
+  );
+$$;
+
+drop policy if exists "profiles_select_admin" on public.player_profiles;
+create policy "profiles_select_admin" on public.player_profiles
+  for select using (public.is_admin());
+
+drop policy if exists "profiles_update_admin" on public.player_profiles;
+create policy "profiles_update_admin" on public.player_profiles
+  for update using (public.is_admin())
+  with check (public.is_admin());
+
 drop policy if exists "rooms_select_anon" on public.game_rooms;
 create policy "rooms_select_anon" on public.game_rooms
   for select using (true);
@@ -154,6 +181,27 @@ drop trigger if exists prevent_profile_role_change on public.player_profiles;
 create trigger prevent_profile_role_change
 before update of role on public.player_profiles
 for each row execute function public.prevent_profile_role_change();
+
+create or replace function public.prevent_profile_banned_change()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null
+    and new.banned is distinct from old.banned
+    and not public.is_admin() then
+    raise exception 'Somente administradores podem alterar o status de banimento.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists prevent_profile_banned_change on public.player_profiles;
+create trigger prevent_profile_banned_change
+before update of banned on public.player_profiles
+for each row execute function public.prevent_profile_banned_change();
 
 -- Após criar admin@jjkcards.com em Authentication > Users, execute este bloco
 -- (ou ajuste o e-mail para a conta administrativa real).

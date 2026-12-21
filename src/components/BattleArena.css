@@ -230,6 +230,50 @@
   align-items: flex-start;
 }
 
+.arena-exit-btn {
+  border-color: rgba(248, 113, 113, 0.75) !important;
+  color: #fecaca !important;
+  white-space: nowrap;
+}
+
+.arena-battle-result {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  padding: 22px;
+  text-align: center;
+  border: 2px solid #3b82f6;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.96);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+.arena-battle-result.is-enemy-winner {
+  border-color: #ef4444;
+}
+
+.arena-battle-result h2,
+.arena-battle-result p {
+  margin: 0;
+}
+
+.arena-battle-result-eyebrow {
+  color: #facc15;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.arena-expanded-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 220px));
+  gap: 16px;
+  align-items: start;
+  padding: 8px 0 18px;
+}
+
 .arena-hand-card-wrap {
   display: flex;
   flex-direction: column;

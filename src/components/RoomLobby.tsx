@@ -1,52 +1,37 @@
 ﻿import React from 'react';
-import type { BattleMode, CharacterCard, PlayerProfile } from '../types/jjk';
-import { modeSlotCap } from '../engine/battleRules';
+import type { BattleMode, PlayerProfile } from '../types/jjk';
 import './RoomLobby.css';
 
 interface RoomLobbyProps {
   profile: PlayerProfile;
-  roster: CharacterCard[];
   battleMode: BattleMode;
   onSelectMode: (mode: BattleMode) => void;
-  onOpenRoster: () => void;
-  onEnterMatch: () => void;
+  onEnterMatch: (mode: BattleMode) => void;
   onSwitchAccount: () => void;
 }
 
-const MODE_DETAILS: Record<BattleMode, { title: string; summary: string; enemyPreview: string }> = {
+const MODE_DETAILS: Record<BattleMode, { title: string; summary: string }> = {
   '1v1': {
     title: 'Duelo 1v1',
     summary: '1 espaço por lado. Confronto direto para testar sinergias e mitigação.',
-    enemyPreview: 'Mahito',
   },
   '2v2': {
     title: 'Duplas 2v2',
     summary: '2 espaços por lado. Coordenação de linha de frente e suporte.',
-    enemyPreview: 'Choso + Eso',
   },
   '5v5': {
     title: 'Guerra de Feiticeiros 5v5',
     summary: '5 espaços por lado com implantação gradual, reserva e ritual da Utahime.',
-    enemyPreview: 'Mahito, Choso, Eso, Kechizu e Hanami',
   },
 };
 
 export const RoomLobby: React.FC<RoomLobbyProps> = ({
   profile,
-  roster,
   battleMode,
   onSelectMode,
-  onOpenRoster,
   onEnterMatch,
   onSwitchAccount,
 }) => {
-  const cap = modeSlotCap(battleMode);
-  const selectedCards = profile.selectedTeamIds
-    .map((id) => roster.find((c) => c.id === id))
-    .filter((c): c is CharacterCard => Boolean(c));
-
-  const readyToEnter = selectedCards.length > 0;
-
   return (
     <section className="lobby-root">
       <header className="lobby-header">
@@ -87,46 +72,20 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({
               key={mode}
               type="button"
               className={`lobby-mode-card ${isSelected ? 'is-selected' : ''}`}
-              onClick={() => onSelectMode(mode)}
+              onClick={() => {
+                onSelectMode(mode);
+                onEnterMatch(mode);
+              }}
             >
               <div className="lobby-mode-top">
                 <strong>{info.title}</strong>
                 <span className="lobby-mode-pill">{mode}</span>
               </div>
               <p>{info.summary}</p>
-              <small>Rival previsto: {info.enemyPreview}</small>
             </button>
           );
         })}
       </div>
-
-      <section className="lobby-summary-box">
-        <div>
-          <h3>Equipe para {battleMode} ({selectedCards.length}/{cap})</h3>
-          {selectedCards.length === 0 ? (
-            <p className="lobby-empty">
-              Nenhuma carta selecionada ainda — se entrar agora, o sistema usa a primeira carta do elenco como fallback.
-            </p>
-          ) : (
-            <div className="lobby-chips">
-              {selectedCards.slice(0, cap).map((card) => (
-                <span key={card.id} className="lobby-chip">
-                  {card.name} · {card.usesCeMitigation ? `EA ${card.maxCe}` : `Def. Esp. ${card.specialDefense}`}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="lobby-actions">
-          <button type="button" className="lobby-secondary-btn" onClick={onOpenRoster}>
-            Ajustar Elenco
-          </button>
-          <button type="button" className="lobby-primary-btn" onClick={onEnterMatch}>
-            {readyToEnter ? `Entrar na Partida (${battleMode})` : `Abrir ${battleMode} com Padrão`}
-          </button>
-        </div>
-      </section>
     </section>
   );
 };
