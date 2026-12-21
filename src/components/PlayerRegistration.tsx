@@ -2,7 +2,7 @@
 import type { PlayerProfile } from '../types/jjk';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { readLocalProfile, syncPlayerProfile } from '../engine/profileStore';
-import { redeemInviteCode } from '../engine/inviteStore';
+import { redeemInviteCode, requestInviteAccess } from '../engine/inviteStore';
 
 interface PlayerRegistrationProps {
   onProfileReady: (profile: PlayerProfile) => void;
@@ -11,9 +11,14 @@ interface PlayerRegistrationProps {
 const ADMIN_MASTER_CODES = ['BENE-ADMIN-2026', 'JJK-HOST-MASTER'];
 
 export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
-  const [step, setStep] = useState<'invite-gate' | 'create-account' | 'login'>('invite-gate');
+  const [step, setStep] = useState<'invite-gate' | 'request-invite' | 'create-account' | 'login'>(
+    'invite-gate'
+  );
   const [inviteCode, setInviteCode] = useState('');
   const [validatedCode, setValidatedCode] = useState<string | null>(null);
+
+  const [reqName, setReqName] = useState('');
+  const [reqEmail, setReqEmail] = useState('');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +37,28 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
     }
     setValidatedCode(clean);
     setStep('create-account');
+  };
+
+  const handleRequestInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+    setLoading(true);
+    try {
+      const res = await requestInviteAccess(reqName, reqEmail);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setInfo(
+        `Solicitação registrada para ${reqEmail.trim().toLowerCase()}! Assim que for aprovada, você receberá o código no seu e-mail.`
+      );
+      setReqName('');
+      setReqEmail('');
+      setStep('invite-gate');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreateAccount = async (e: React.FormEvent) => {
@@ -205,9 +232,11 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
           <h2>Bem-vindo ao Jujutsu Cards</h2>
           <p className="portal-muted">
             {step === 'invite-gate' &&
-              'Cole o seu código de convite exclusivo abaixo para liberar o acesso.'}
+              'Cole o seu código de convite exclusivo abaixo ou solicite um convite pelo seu e-mail.'}
+            {step === 'request-invite' &&
+              'Informe seu nome e e-mail. Quando o anfitrião aprovar, você receberá o código por e-mail.'}
             {step === 'create-account' &&
-              `Convite ${validatedCode} pronto! Agora crie seu apelido, e-mail e senha.`}
+              `Convite ${validatedCode} pronto! Crie seu apelido, e-mail e senha.`}
             {step === 'login' &&
               'Já validou seu convite antes? Entre com seu e-mail e senha.'}
           </p>
@@ -239,11 +268,66 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
             type="button"
             className="portal-btn"
             onClick={() => {
+              setStep('request-invite');
+              setError(null);
+              setInfo(null);
+            }}
+          >
+            Solicitar convite (receber por e-mail)
+          </button>
+
+          <button
+            type="button"
+            className="portal-btn"
+            onClick={() => {
               setStep('login');
               setError(null);
             }}
           >
             Já tenho conta cadastrada
+          </button>
+        </form>
+      )}
+
+      {step === 'request-invite' && (
+        <form className="portal-form" onSubmit={handleRequestInvite}>
+          <label>
+            Seu Nome ou Apelido
+            <input
+              type="text"
+              value={reqName}
+              onChange={(e) => setReqName(e.target.value)}
+              placeholder="Ex.: João / Megumi"
+              required
+            />
+          </label>
+
+          <label>
+            Seu E-mail (onde vai receber o código)
+            <input
+              type="email"
+              value={reqEmail}
+              onChange={(e) => setReqEmail(e.target.value)}
+              placeholder="seuemail@exemplo.com"
+              required
+            />
+          </label>
+
+          {error && <p className="portal-error">{error}</p>}
+
+          <button type="submit" className="portal-btn portal-btn--primary" disabled={loading}>
+            {loading ? 'Enviando pedido...' : 'Solicitar Código por E-mail'}
+          </button>
+
+          <button
+            type="button"
+            className="portal-btn"
+            onClick={() => {
+              setStep('invite-gate');
+              setError(null);
+            }}
+          >
+            Já recebi meu código
           </button>
         </form>
       )}

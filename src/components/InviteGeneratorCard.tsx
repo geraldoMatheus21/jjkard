@@ -1,5 +1,12 @@
 ﻿import React, { useEffect, useState } from 'react';
-import { createInviteCode, listInviteCodes, type InviteCodeRecord } from '../engine/inviteStore';
+import {
+  approveInviteRequest,
+  createInviteCode,
+  listInviteCodes,
+  listInviteRequests,
+  type InviteCodeRecord,
+  type InviteRequestRecord,
+} from '../engine/inviteStore';
 
 interface InviteGeneratorCardProps {
   creatorUsername: string;
@@ -7,6 +14,7 @@ interface InviteGeneratorCardProps {
 
 export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creatorUsername }) => {
   const [invites, setInvites] = useState<InviteCodeRecord[]>([]);
+  const [requests, setRequests] = useState<InviteRequestRecord[]>([]);
   const [allowedEmail, setAllowedEmail] = useState('');
   const [maxUses, setMaxUses] = useState(1);
   const [copiedText, setCopiedText] = useState<string | null>(null);
@@ -14,7 +22,10 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    void listInviteCodes().then(setInvites);
+    void Promise.all([listInviteCodes(), listInviteRequests()]).then(([codes, reqs]) => {
+      setInvites(codes);
+      setRequests(reqs);
+    });
   }, []);
 
   const handleGenerate = async (e: React.FormEvent) => {
@@ -45,15 +56,78 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
     }
   };
 
+  const handleApproveRequest = async (req: InviteRequestRecord) => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await approveInviteRequest(req, creatorUsername);
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setInvites((prev) => [res.invite, ...prev]);
+      setRequests((prev) =>
+        prev.map((item) =>
+          item.id === req.id ? { ...item, status: 'approved', issuedCode: res.invite.code } : item
+        )
+      );
+
+      const subject = encodeURIComponent('Seu convite para o Jujutsu Cards');
+      const body = encodeURIComponent(
+        `Fala ${req.requesterName}!\n\nSeu acesso ao Jujutsu Cards foi liberado.\nE-mail autorizado: ${req.requesterEmail}\nCódigo de convite: ${res.invite.code}\n\nCole o código na tela inicial para criar sua conta.`
+      );
+      await navigator.clipboard?.writeText(res.invite.code);
+
+      if (res.emailDispatched) {
+        setCopiedText(`E-mail enviado automaticamente para ${req.requesterEmail} (${res.invite.code})!`);
+      } else {
+        setCopiedText(`Código ${res.invite.code} gerado e copiado! Abrindo envio para ${req.requesterEmail}...`);
+        window.open(`mailto:${req.requesterEmail}?subject=${subject}&body=${body}`, '_blank');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pendingRequests = requests.filter((r) => r.status === 'pending');
+
   return (
     <section className="portal-card" style={{ marginTop: 16 }}>
       <div>
-        <span className="portal-eyebrow">BETA FECHADO · WHITELIST POR E-MAIL</span>
-        <h3 style={{ margin: '4px 0' }}>Registrar E-mails e Gerar Convites</h3>
+        <span className="portal-eyebrow">BETA FECHADO · CONVITES & SOLICITAÇÕES</span>
+        <h3 style={{ margin: '4px 0' }}>Gerador de Convites e Pedidos por E-mail</h3>
         <p className="portal-muted" style={{ margin: 0 }}>
-          Vincule o código ao e-mail do amigo para ele receber e resgatar o acesso.
+          Aprove pedidos de amigos ou registre um e-mail manualmente para gerar o código.
         </p>
       </div>
+
+      {pendingRequests.length > 0 && (
+        <div style={{ marginTop: 12 }}>
+          <strong style={{ color: '#facc15' }}>
+            Solicitações Aguardando Aprovação ({pendingRequests.length})
+          </strong>
+          <ul className="portal-about-list" style={{ marginTop: 8 }}>
+            {pendingRequests.map((req) => (
+              <li
+                key={req.id}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+              >
+                <span>
+                  <strong>{req.requesterName}</strong> · {req.requesterEmail}
+                </span>
+                <button
+                  type="button"
+                  className="portal-btn portal-btn--primary"
+                  disabled={busy}
+                  onClick={() => handleApproveRequest(req)}
+                >
+                  Aprovar e Enviar por E-mail
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <form
         onSubmit={handleGenerate}
@@ -86,7 +160,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
       {error && <p className="portal-error" style={{ marginTop: 8 }}>{error}</p>}
       {copiedText && (
         <p style={{ color: '#7ed957', margin: '10px 0 0' }}>
-          Copiado: <strong>{copiedText}</strong>
+          {copiedText}
         </p>
       )}
 
@@ -111,7 +185,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
                   className="portal-btn"
                   onClick={() => {
                     void navigator.clipboard?.writeText(shareText);
-                    setCopiedText(shareText);
+                    setCopiedText(`Copiado: ${shareText}`);
                   }}
                 >
                   Copiar

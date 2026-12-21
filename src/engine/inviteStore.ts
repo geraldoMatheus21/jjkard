@@ -10,7 +10,17 @@ export interface InviteCodeRecord {
   createdAt: string;
 }
 
+export interface InviteRequestRecord {
+  id: string;
+  requesterName: string;
+  requesterEmail: string;
+  status: 'pending' | 'approved' | 'rejected';
+  issuedCode: string | null;
+  createdAt: string;
+}
+
 const LOCAL_INVITES_KEY = 'jjk_card_rpg_invites_v1';
+const LOCAL_REQUESTS_KEY = 'jjk_card_rpg_invite_requests_v1';
 
 function generateRandomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -30,6 +40,19 @@ function readLocalInvites(): InviteCodeRecord[] {
 
 function saveLocalInvites(items: InviteCodeRecord[]): void {
   localStorage.setItem(LOCAL_INVITES_KEY, JSON.stringify(items));
+}
+
+function readLocalRequests(): InviteRequestRecord[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_REQUESTS_KEY);
+    return raw ? (JSON.parse(raw) as InviteRequestRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalRequests(items: InviteRequestRecord[]): void {
+  localStorage.setItem(LOCAL_REQUESTS_KEY, JSON.stringify(items));
 }
 
 export async function listInviteCodes(): Promise<InviteCodeRecord[]> {
@@ -155,4 +178,114 @@ export async function redeemInviteCode(
   );
   saveLocalInvites(next);
   return { ok: true };
+}
+
+export async function requestInviteAccess(
+  requesterName: string,
+  requesterEmail: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cleanName = requesterName.trim();
+  const cleanEmail = requesterEmail.trim().toLowerCase();
+
+  if (cleanName.length < 2) {
+    return { ok: false, error: 'Informe seu nome ou apelido.' };
+  }
+  if (!cleanEmail.includes('@')) {
+    return { ok: false, error: 'Informe um e-mail válido para receber o código.' };
+  }
+
+  const entry: InviteRequestRecord = {
+    id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    requesterName: cleanName,
+    requesterEmail: cleanEmail,
+    status: 'pending',
+    issuedCode: null,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('invite_requests').insert({
+      id: entry.id,
+      requester_name: entry.requesterName,
+      requester_email: entry.requesterEmail,
+      status: 'pending',
+    });
+
+    if (error) {
+      if (error.code === '23505') {
+        return { ok: false, error: 'Já existe uma solicitação pendente para este e-mail.' };
+      }
+      return { ok: false, error: `Erro ao enviar solicitação: ${error.message}` };
+    }
+  }
+
+  saveLocalRequests([entry, ...readLocalRequests()]);
+  return { ok: true };
+}
+
+export async function listInviteRequests(): Promise<InviteRequestRecord[]> {
+  const local = readLocalRequests();
+  if (!isSupabaseConfigured || !supabase) return local;
+
+  const { data, error } = await supabase
+    .from('invite_requests')
+    .select('id, requester_name, requester_email, status, issued_code, created_at')
+    .order('created_at', { ascending: false })
+    .limit(40);
+
+  if (error || !data) return local;
+
+  const mapped: InviteRequestRecord[] = data.map((row) => ({
+    id: String(row.id),
+    requesterName: String(row.requester_name),
+    requesterEmail: String(row.requester_email),
+    status: (row.status as InviteRequestRecord['status']) ?? 'pending',
+    issuedCode: row.issued_code ? String(row.issued_code) : null,
+    createdAt: String(row.created_at),
+  }));
+  saveLocalRequests(mapped);
+  return mapped;
+}
+
+export async function approveInviteRequest(
+  request: InviteRequestRecord,
+  creatorUsername: string
+): Promise<
+  | { ok: true; invite: InviteCodeRecord; emailDispatched: boolean }
+  | { ok: false; error: string }
+> {
+  const created = await createInviteCode(creatorUsername, 1, request.requesterEmail);
+  if (!created.ok) return created;
+
+  let emailDispatched = false;
+
+  if (isSupabaseConfigured && supabase) {
+    await supabase
+      .from('invite_requests')
+      .update({
+        status: 'approved',
+        issued_code: created.invite.code,
+        resolved_at: new Date().toISOString(),
+      })
+      .eq('id', request.id);
+
+    const { error: fnError } = await supabase.functions.invoke('send-invite-email', {
+      body: {
+        to: request.requesterEmail,
+        name: request.requesterName,
+        code: created.invite.code,
+        invitedBy: creatorUsername,
+      },
+    });
+    emailDispatched = !fnError;
+  }
+
+  const nextLocal = readLocalRequests().map((r) =>
+    r.id === request.id
+      ? { ...r, status: 'approved' as const, issuedCode: created.invite.code }
+      : r
+  );
+  saveLocalRequests(nextLocal);
+
+  return { ok: true, invite: created.invite, emailDispatched };
 }
