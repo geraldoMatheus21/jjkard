@@ -38,9 +38,27 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({
   };
 
   useEffect(() => {
-    void loadAll();
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
+    let active = true;
+    Promise.all([listInviteCodes(), listInviteRequests()])
+      .then(([codes, reqs]) => {
+        if (!active) return;
+        setInvites(codes);
+        setRequests(reqs);
+        setNowMs(Date.now());
+      })
+      .catch(() => {
+        if (!active) return;
+        setNowMs(Date.now());
+      });
+
+    const timer = window.setInterval(() => {
+      if (active) setNowMs(Date.now());
+    }, 60_000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
   }, []);
 
   const handleRefresh = async () => {

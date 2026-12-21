@@ -3,6 +3,7 @@ import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { AdminSaasPanel } from './components/AdminSaasPanel';
+import { isSupabaseConfigured } from './lib/supabase';
 import { renewActiveTokenIfNeeded, saveActiveTokenSession } from './engine/inviteStore';
 import {
   AboutScreen,
@@ -32,13 +33,9 @@ import {
   type MatchHistoryEntry,
 } from './engine/profileStore';
 import { dealRandomDecks } from './engine/deckBuilder';
-import { modeSlotCap } from './engine/battleRules';
 import './App.css';
 
 const RoomLobby = lazy(() => import('./components/RoomLobby'));
-const RosterPage = lazy(() =>
-  import('./components/RosterPage').then((m) => ({ default: m.RosterPage }))
-);
 const DecksInspector = lazy(() => import('./components/DecksInspector'));
 const BattleArena = lazy(() => import('./components/BattleArena'));
 
@@ -47,7 +44,6 @@ type ActiveTab =
   | 'create-room'
   | 'join-room'
   | 'lobby'
-  | 'roster'
   | 'decks'
   | 'arena'
   | 'history'
@@ -60,6 +56,12 @@ interface FrozenMatchTeams {
 }
 
 export function App() {
+  const isAdmin = (candidate: PlayerProfile) =>
+    candidate.role === 'admin' ||
+    (!isSupabaseConfigured &&
+      ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+        candidate.username.toLowerCase().includes(tag)
+      ));
   const [profile, setProfile] = useState<PlayerProfile | null>(() => readLocalProfile());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
@@ -170,8 +172,6 @@ export function App() {
       </main>
     );
   }
-
-  const cap = modeSlotCap(battleMode);
   const effectiveTab: ActiveTab =
     activeTab === 'lobby' && !activeRoom ? 'home' : activeTab;
 
@@ -182,6 +182,14 @@ export function App() {
     setProfile(null);
     setActiveTab('home');
   };
+
+  if (isAdmin(profile)) {
+    return (
+      <main className="app-shell">
+        <AdminSaasPanel adminUsername={profile.username} onLogout={handleLogout} />
+      </main>
+    );
+  }
 
   const handleCreateRoom = async (input: { name: string; mode: BattleMode; password: string }) => {
     const res = await createGameRoomAsync({
@@ -219,15 +227,8 @@ export function App() {
   };
 
   const startBattle = (mode: BattleMode) => {
-    const nextCap = modeSlotCap(mode);
-    const manualTeam = profile.selectedTeamIds
-      .map((id) => INITIAL_ROSTER.find((c) => c.id === id))
-      .filter((c): c is CharacterCard => Boolean(c))
-      .map((c) => structuredClone(c));
-
-    const frozenPlayer =
-      manualTeam.length > 0 ? manualTeam : dealRandomDecks(INITIAL_ROSTER, nextCap);
-    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, nextCap);
+    const frozenPlayer = dealRandomDecks(INITIAL_ROSTER, 5);
+    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, 5);
 
     setBattleMode(mode);
     setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
@@ -272,6 +273,12 @@ export function App() {
     });
   };
 
+  const handleExitArena = () => {
+    setMatchTeams(null);
+    setPvpEvents([]);
+    setActiveTab(activeRoom ? 'lobby' : 'home');
+  };
+
   return (
     <main className="app-shell">
       <nav className="app-navbar">
@@ -312,18 +319,6 @@ export function App() {
         >
           Sobre
         </button>
-        {(profile.role === 'admin' ||
-          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
-            profile.username.toLowerCase().includes(tag)
-          )) && (
-          <button
-            type="button"
-            className={`app-nav-btn ${effectiveTab === 'admin' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('admin')}
-          >
-            Painel ADM
-          </button>
-        )}
         <button
           type="button"
           className="app-nav-btn"
@@ -352,12 +347,6 @@ export function App() {
         </>
       )}
 
-      {effectiveTab === 'admin' &&
-        (profile.role === 'admin' ||
-          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
-            profile.username.toLowerCase().includes(tag)
-          )) && <AdminSaasPanel adminUsername={profile.username} />}
-
       {effectiveTab === 'create-room' && (
         <CreateRoomScreen
           onCreateRoom={handleCreateRoom}
@@ -377,31 +366,10 @@ export function App() {
         {effectiveTab === 'lobby' && activeRoom && (
           <RoomLobby
             profile={profile}
-            roster={INITIAL_ROSTER}
             battleMode={battleMode}
             onSelectMode={handleSelectRoomMode}
-            onOpenRoster={() => setActiveTab('roster')}
-            onEnterMatch={() => startBattle(battleMode)}
+            onEnterMatch={(mode) => startBattle(mode)}
             onSwitchAccount={handleLogout}
-          />
-        )}
-
-        {effectiveTab === 'roster' && (
-          <RosterPage
-            selectedIds={profile.selectedTeamIds}
-            maxSlots={cap}
-            onToggleCharacter={(id) => {
-              const exists = profile.selectedTeamIds.includes(id);
-              const nextIds = exists
-                ? profile.selectedTeamIds.filter((item) => item !== id)
-                : profile.selectedTeamIds.length < cap
-                  ? [...profile.selectedTeamIds, id]
-                  : profile.selectedTeamIds;
-              const nextProfile = { ...profile, selectedTeamIds: nextIds };
-              setProfile(nextProfile);
-              void syncPlayerProfile(nextProfile);
-            }}
-            onProceedToArena={() => startBattle(battleMode)}
           />
         )}
 
@@ -414,6 +382,7 @@ export function App() {
             playerInitialTeam={matchTeams.player}
             enemyInitialTeam={matchTeams.enemy}
             onBattleEnd={handleBattleEnd}
+            onExitArena={handleExitArena}
             roomId={activeRoom?.id}
             currentUsername={profile.username}
             isHost={activeRoom?.ownerUsername === profile.username}

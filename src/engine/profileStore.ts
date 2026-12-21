@@ -52,7 +52,7 @@ export async function syncPlayerProfile(profile: PlayerProfile): Promise<PlayerP
       },
       { onConflict: 'id' }
     )
-    .select('id, username, selected_team_ids, selected_deck_card_ids, victories, defeats')
+    .select('id, username, role, selected_team_ids, selected_deck_card_ids, victories, defeats')
     .single();
 
   if (error || !data) return profile;
@@ -61,7 +61,7 @@ export async function syncPlayerProfile(profile: PlayerProfile): Promise<PlayerP
     id: String(data.id),
     username: String(data.username),
     createdAt: profile.createdAt,
-    role: profile.role,
+    role: data.role === 'admin' ? 'admin' : 'player',
     selectedTeamIds: Array.isArray(data.selected_team_ids) ? (data.selected_team_ids as string[]) : profile.selectedTeamIds,
     selectedDeckCardIds: Array.isArray(data.selected_deck_card_ids)
       ? (data.selected_deck_card_ids as string[])

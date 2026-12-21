@@ -27,6 +27,7 @@ interface BattleArenaProps {
   playerInitialTeam: CharacterCard[];
   enemyInitialTeam: CharacterCard[];
   onBattleEnd: (winner: 'player' | 'enemy') => void;
+  onExitArena: () => void;
   roomId?: string;
   currentUsername?: string;
   isHost?: boolean;
@@ -74,6 +75,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   playerInitialTeam,
   enemyInitialTeam,
   onBattleEnd,
+  onExitArena,
   roomId,
   currentUsername,
   isHost,
@@ -174,6 +176,15 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (aliveEnemies.length === 0) {
       setBattleOver('player');
       onBattleEnd('player');
+      window.dispatchEvent(
+        new CustomEvent('jjk:battle-ended', {
+          detail: {
+            winner: 'player',
+            teamName: 'Time Azul',
+            members: playerInitialTeam.map((card) => card.name),
+          },
+        })
+      );
       appendLogs(['🏆 Vitória! Todos os alvos inimigos foram expurgados.']);
       return true;
     }
@@ -181,6 +192,15 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (alivePlayers.length === 0 && !hasBenchDeploy) {
       setBattleOver('enemy');
       onBattleEnd('enemy');
+      window.dispatchEvent(
+        new CustomEvent('jjk:battle-ended', {
+          detail: {
+            winner: 'enemy',
+            teamName: 'Time Vermelho',
+            members: enemyInitialTeam.map((card) => card.name),
+          },
+        })
+      );
       appendLogs(['💀 Derrota! Sua linha de frente caiu sem reservas disponíveis.']);
       return true;
     }
@@ -453,8 +473,32 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
               </option>
             ))}
           </select>
+          <button type="button" className="portal-btn arena-exit-btn" onClick={onExitArena}>
+            Sair da arena
+          </button>
         </div>
       </header>
+
+      {battleOver && (
+        <section
+          className={`arena-battle-result ${battleOver === 'player' ? 'is-player-winner' : 'is-enemy-winner'}`}
+          role="status"
+          aria-live="assertive"
+        >
+          <span className="arena-battle-result-eyebrow">Batalha encerrada</span>
+          <h2>
+            Equipe campeã: {battleOver === 'player' ? 'Time Azul' : 'Time Vermelho'}
+          </h2>
+          <p>
+            {(battleOver === 'player' ? playerInitialTeam : enemyInitialTeam)
+              .map((card) => card.name)
+              .join(' · ')}
+          </p>
+          <button type="button" className="portal-btn portal-btn--primary" onClick={onExitArena}>
+            Sair da arena
+          </button>
+        </section>
+      )}
 
       <div className="arena-board-grid">
         <div className="arena-side-panel" style={{ borderColor: '#3b82f6' }}>
@@ -560,27 +604,51 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
             <p className="portal-error">HP zerado — esta carta está bloqueada e não pode jogar.</p>
           )}
           <h4>Técnicas ({expandedSheet.techniques.length})</h4>
-          <ul className="portal-about-list">
-            {expandedSheet.techniques.map((tech) => (
-              <li key={tech.id} style={{ color: expandedSheet.team === 'player' ? '#93c5fd' : '#fca5a5' }}>
-                <strong>{tech.name}</strong> · EA {tech.ceCost} · Dano {tech.damage} ·{' '}
-                {tech.cooldownRemaining > 0
-                  ? `Em recarga (${tech.cooldownRemaining}t)`
-                  : `Pronta (CD ${tech.cooldownMax}t)`}
-              </li>
-            ))}
-          </ul>
-          <h4>Equipamentos ({expandedSheet.equipment.length})</h4>
-          {expandedSheet.equipment.length === 0 ? (
+          <div className="arena-expanded-cards-grid">
+            {expandedDeck?.card.skills.map((skill) => {
+              const technique = expandedSheet.techniques.find((card) => card.id === skill.id);
+              return (
+                <JjkCard
+                  key={skill.id}
+                  title={skill.name}
+                  categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'TÉCNICA'}
+                  mainBadgeValue={skill.ceCost}
+                  subBadgeTop={skill.damage}
+                  subBadgeBottom={technique?.cooldownRemaining ? `${technique.cooldownRemaining}t` : `${technique?.cooldownMax ?? 1} CD`}
+                  pipsCount={skill.isKokusenEligible ? 5 : 3}
+                  imageUrl={skill.imageUrl}
+                  artInitials={skill.name.slice(0, 2).toUpperCase()}
+                  artSubtitle={expandedDeck?.card.name}
+                  accentColor={expandedDeck?.card.accentColor ?? (expandedSheet.team === 'player' ? '#60a5fa' : '#f87171')}
+                  description={skill.description}
+                  footerCode={`EA ${skill.ceCost} | DMG ${skill.damage}${skill.heal ? ` | HEAL ${skill.heal}` : ''}`}
+                />
+              );
+            })}
+          </div>
+          <h4>Itens ({expandedDeck?.card.equippedItems.length})</h4>
+          {expandedDeck?.card.equippedItems.length === 0 ? (
             <p className="portal-muted">Nenhum equipamento fixo neste deck.</p>
           ) : (
-            <ul className="portal-about-list">
-              {expandedSheet.equipment.map((eq) => (
-                <li key={eq.id} style={{ color: expandedSheet.team === 'player' ? '#93c5fd' : '#fca5a5' }}>
-                  <strong>{eq.name}</strong> — {eq.description}
-                </li>
+            <div className="arena-expanded-cards-grid">
+              {expandedDeck?.card.equippedItems.map((item) => (
+                <JjkCard
+                  key={item.id}
+                  title={item.name}
+                  categoryLabel="ITEM"
+                  mainBadgeValue="ITEM"
+                  subBadgeTop={item.slotType}
+                  subBadgeBottom="EQUIPADO"
+                  pipsCount={1}
+                  imageUrl={item.imageUrl}
+                  artInitials={item.name.slice(0, 2).toUpperCase()}
+                  artSubtitle={expandedDeck?.card.name}
+                  accentColor={expandedDeck?.card.accentColor ?? '#facc15'}
+                  description={item.effectSummary}
+                  footerCode={`SLOT ${item.slotType.toUpperCase()}`}
+                />
               ))}
-            </ul>
+            </div>
           )}
         </section>
       )}
