@@ -61,7 +61,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
     try {
       const isMaster = ADMIN_MASTER_CODES.includes(codeToUse);
       if (!isMaster) {
-        const inviteRes = await redeemInviteCode(codeToUse, cleanUser);
+        const inviteRes = await redeemInviteCode(codeToUse, cleanUser, cleanEmail);
         if (!inviteRes.ok) {
           setError(inviteRes.error);
           setStep('invite-gate');
