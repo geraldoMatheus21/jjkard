@@ -195,172 +195,18 @@ export function App() {
     return (
       <main className="app-shell">
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-          <button type="button" className="app-nav-btn" onClick={() => setAdminPlayMode(true)}>
-            Ir para o Jogo / Arena
-          </button>
-        </div>
-        <AdminSaasPanel adminUsername={profile.username} onLogout={handleLogout} />
-      </main>
-    );
-  }
-
-  const handleCreateRoom = async (input: { name: string; mode: BattleMode; password: string }) => {
-    const res = await createGameRoomAsync({
-      ...input,
-      ownerUsername: profile.username,
-    });
-    if (!res.ok) {
-      return { ok: false, error: res.error };
-    }
-    setRooms(res.rooms);
-    setActiveRoom(res.room);
-    setBattleMode(res.room.mode);
-    setActiveTab('lobby');
-    return { ok: true };
-  };
-
-  const handleJoinRoom = async (roomId: string, password: string) => {
-    const res = await joinGameRoomAsync(roomId, password, profile.username);
-    if (!res.ok) {
-      return { ok: false, error: res.error };
-    }
-    setRooms(res.rooms);
-    setActiveRoom(res.room);
-    setBattleMode(res.room.mode);
-    setActiveTab('lobby');
-    return { ok: true };
-  };
-
-  const handleSelectRoomMode = (mode: BattleMode) => {
-    setBattleMode(mode);
-    if (activeRoom) {
-      setActiveRoom({ ...activeRoom, mode });
-      void updateRoomStatusAndState(activeRoom.id, { mode });
-    }
-  };
-
-  const startBattle = (mode: BattleMode) => {
-    const frozenPlayer = dealRandomDecks(INITIAL_ROSTER, 5);
-    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, 5);
-
-    setBattleMode(mode);
-    setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
-    setMatchSessionId((prev) => prev + 1);
-    setActiveTab('arena');
-
-    if (activeRoom && realtimeSubRef.current) {
-      void updateRoomStatusAndState(activeRoom.id, {
-        mode,
-        status: 'playing',
-        matchState: { startedBy: profile.username, mode },
-      });
-      void realtimeSubRef.current.sendPvpEvent({
-        type: 'match_start',
-        sender: profile.username,
-        mode,
-        hostTeam: frozenPlayer,
-        guestTeam: frozenEnemy,
-        timestamp: Date.now(),
-      });
-    }
-  };
-
-  const handleBattleEnd = (winner: 'player' | 'enemy') => {
-    const updatedProfile: PlayerProfile = {
-      ...profile,
-      victories: profile.victories + (winner === 'player' ? 1 : 0),
-      defeats: profile.defeats + (winner === 'enemy' ? 1 : 0),
-    };
-    setProfile(updatedProfile);
-    void syncPlayerProfile(updatedProfile);
-
-    void recordMatchHistory({
-      profileId: profile.id,
-      roomId: activeRoom?.id ?? null,
-      roomName: activeRoom?.name ?? 'Partida Rápida',
-      mode: battleMode,
-      winner,
-      currentHistory: history,
-    }).then((nextHistory) => {
-      setHistory(nextHistory);
-    });
-  };
-
-  const handleExitArena = () => {
-    setMatchTeams(null);
-    setPvpEvents([]);
-    setActiveTab(activeRoom ? 'lobby' : 'home');
-  };
-
-  return (
-    <main className="app-shell">
-      <nav className="app-navbar">
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'home' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('home')}
-        >
-          Início
-        </button>
-        {activeRoom && (
           <button
-            type="button"
-            className={`app-nav-btn ${effectiveTab === 'lobby' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('lobby')}
-          >
-            Lobby ({activeRoom.name})
-          </button>
-        )}
-        <button
           type="button"
-          className={`app-nav-btn ${effectiveTab === 'decks' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('decks')}
-        >
-          Decks
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'history' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('history')}
-        >
-          Histórico
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'about' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('about')}
-        >
-          Sobre
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '1v1' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'arena' ? 'is-active' : ''}`}
           onClick={() => {
-            setArenaTab('classic');
-            startBattle('1v1');
+            if (!matchTeams) {
+              startBattle(battleMode);
+            } else {
+              setActiveTab('arena');
+            }
           }}
         >
-          Arena 1v1
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '2v2' ? 'is-active' : ''}`}
-          onClick={() => {
-            setArenaTab('classic');
-            startBattle('2v2');
-          }}
-        >
-          Arena 2v2
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${effectiveTab === 'arena' && battleMode === '5v5' ? 'is-active' : ''}`}
-          onClick={() => {
-            setArenaTab('classic');
-            startBattle('5v5');
-          }}
-        >
-          Arena 5v5
+          Arena
         </button>
         {isAdmin(profile) && (
           <button
