@@ -1,3 +1,5 @@
+import { ITEM_CARDS, getItemsForOwner } from './data/itemCards';
+import { ItemsTab } from './components/ItemsTab';
 ﻿import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
