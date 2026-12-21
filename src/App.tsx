@@ -333,8 +333,7 @@ export function App() {
         )}
         <button
           type="button"
-          className={`app-nav-btn ${effectiveTab === 'itens' && <ItemsTab items={ITEM_CARDS} />}
-{effectiveTab === 'decks' ? 'is-active' : ''}`}
+          className={`app-nav-btn ${effectiveTab === 'decks' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('decks')}
         >
           Decks
@@ -435,6 +434,7 @@ export function App() {
         )}
 
         {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
+        {effectiveTab === 'itens' && <ItemsTab items={ITEM_CARDS} />}
 
         {effectiveTab === 'arena' && (
           <>

@@ -12,8 +12,7 @@ interface DecksInspectorProps {
   roster: CharacterCard[];
 }
 
-export const DecksInspector: React.FC<DecksInspectorProps> = ({
-  roster }) => {
+export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
   const normalizedRoster = useMemo(
     () => roster.map((character) => ensureUniversalCombatLoadout(character)),
     [roster]
@@ -21,8 +20,13 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({
   const bundles = useMemo(() => buildAllRosterDeckBundles(normalizedRoster), [normalizedRoster]);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterCard | null>(null);
   const [previewSide, setPreviewSide] = useState<'player' | 'enemy'>('player');
+  const [skillSubTab, setSkillSubTab] = useState<'skills' | 'items'>('skills');
 
   const teamColor = previewSide === 'player' ? '#3b82f6' : '#ef4444';
+
+  const selectedCharacterItems = selectedCharacter
+    ? getItemsForOwner(selectedCharacter.id)
+    : [];
 
   return (
     <section className="decks-inspector-root">
@@ -62,7 +66,10 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({
               key={bundle.deckId}
               className="arena-slot-card decks-character-card"
               style={{ borderColor: teamColor }}
-              onClick={() => setSelectedCharacter(character)}
+              onClick={() => {
+                setSelectedCharacter(character);
+                setSkillSubTab('skills');
+              }}
             >
               <div className="arena-slot-header">
                 <span>{character.affiliation}</span>
@@ -122,48 +129,66 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({
             </div>
 
             <h3>Habilidades ({selectedCharacter.skills.length})</h3>
-            <div className="decks-skills-grid">
-              {(() => {
-                const deckItems = getItemsForOwner(selectedCharacter.id);
-                if (!deckItems.length) return null;
-                return (
-                  <div className="deck-items-strip" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-                    {deckItems.map((it) => (
-                      <DeckItemCircle key={it.id} item={it} />
-                    ))}
-                  </div>
-                );
-              })()}
-              {selectedCharacter.skills.map((skill) => (
-                <JjkCard
-                  key={skill.id}
-                  title={skill.name}
-                  categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
-                  mainBadgeValue={skill.ceCost}
-                  subBadgeTop={skill.damage}
-                  subBadgeBottom={computeBaseCooldown({
-                    id: skill.id,
-                    ownerId: selectedCharacter.id,
-                    ownerName: selectedCharacter.name,
-                    name: skill.name,
-                    kind: 'technique',
-                    ceCost: skill.ceCost,
-                    damage: skill.damage,
-                    heal: skill.heal,
-                    isKokusenEligible: skill.isKokusenEligible,
-                    accentColor: teamColor,
-                    description: skill.description,
-                  })}
-                  pipsCount={skill.isKokusenEligible ? 5 : 3}
-                  imageUrl={skill.imageUrl}
-                  artInitials={skill.name.slice(0, 2).toUpperCase()}
-                  artSubtitle={selectedCharacter.name}
-                  accentColor={teamColor}
-                  description={skill.description}
-                  footerCode={`EA ${skill.ceCost} | DMG ${skill.damage}${skill.heal ? ` | HEAL ${skill.heal}` : ''}`}
-                />
-              ))}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <button
+                type="button"
+                className={`app-nav-btn ${skillSubTab === 'skills' ? 'is-active' : ''}`}
+                onClick={() => setSkillSubTab('skills')}
+              >
+                Habilidades
+              </button>
+              <button
+                type="button"
+                className={`app-nav-btn ${skillSubTab === 'items' ? 'is-active' : ''}`}
+                onClick={() => setSkillSubTab('items')}
+              >
+                Itens ({selectedCharacterItems.length})
+              </button>
             </div>
+
+            {skillSubTab === 'items' ? (
+              <div className="deck-items-strip" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                {selectedCharacterItems.length > 0 ? (
+                  selectedCharacterItems.map((item) => (
+                    <DeckItemCircle key={item.id} item={item} />
+                  ))
+                ) : (
+                  <p className="arena-slot-stats">Nenhum item fixo neste deck.</p>
+                )}
+              </div>
+            ) : (
+              <div className="decks-skills-grid">
+                {selectedCharacter.skills.map((skill) => (
+                  <JjkCard
+                    key={skill.id}
+                    title={skill.name}
+                    categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
+                    mainBadgeValue={skill.ceCost}
+                    subBadgeTop={skill.damage}
+                    subBadgeBottom={computeBaseCooldown({
+                      id: skill.id,
+                      ownerId: selectedCharacter.id,
+                      ownerName: selectedCharacter.name,
+                      name: skill.name,
+                      kind: 'technique',
+                      ceCost: skill.ceCost,
+                      damage: skill.damage,
+                      heal: skill.heal,
+                      isKokusenEligible: skill.isKokusenEligible,
+                      accentColor: teamColor,
+                      description: skill.description,
+                    })}
+                    pipsCount={skill.isKokusenEligible ? 5 : 3}
+                    imageUrl={skill.imageUrl}
+                    artInitials={skill.name.slice(0, 2).toUpperCase()}
+                    artSubtitle={selectedCharacter.name}
+                    accentColor={teamColor}
+                    description={skill.description}
+                    footerCode={`EA ${skill.ceCost} | DMG ${skill.damage}${skill.heal ? ` | HEAL ${skill.heal}` : ''}`}
+                  />
+                ))}
+              </div>
+            )}
           </section>
         </div>
       )}

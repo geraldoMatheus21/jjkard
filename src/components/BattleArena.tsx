@@ -1,6 +1,8 @@
+import { DeckItemCircle } from './ItemsTab';
+import { ITEM_CARDS, rollBattleItemDrop, type ItemCard } from '../data/itemCards';
 import { TOSAMA_ITEM } from '../data/tosamaItem';
 import { isHeavenlyRestriction } from '../engine/heavenlyRestriction';
- import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
 import type { PvpBroadcastEvent } from '../engine/roomRealtime';
 import {
@@ -121,6 +123,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   );
   const [inventory, setInventory] = useState<BoardItem[]>([]);
   const [inventoryNotification, setInventoryNotification] = useState<string | null>(null);
+  const [cornerItem, setCornerItem] = useState<ItemCard>(() => ITEM_CARDS[0]);
 
   const [selectedAttackerIndex, setSelectedAttackerIndex] = useState(0);
   const [selectedTargetIndex, setSelectedTargetIndex] = useState(0);
@@ -154,16 +157,14 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     );
   }, [expandedDeck, cooldowns, defeatedIds]);
 
-
-
   const displayLogs = useMemo(() => {
     const remoteEntries = pvpEvents
       .filter((ev): ev is Extract<PvpBroadcastEvent, { type: 'turn_action' }> => ev.type === 'turn_action')
       .filter((ev) => !currentUsername || ev.sender !== currentUsername)
       .map((ev) => {
         const actionLabel =
-          typeof ev.action?.summary === 'string' ? ev.action.summary : 'A??o recebida do oponente.';
-        return `?? PvP (${ev.sender} ? T${ev.turn}): ${actionLabel}`;
+          typeof ev.action?.summary === 'string' ? ev.action.summary : 'Ação recebida do oponente.';
+        return `PvP (${ev.sender} · T${ev.turn}): ${actionLabel}`;
       });
     return [...remoteEntries, ...logs].slice(0, 80);
   }, [pvpEvents, currentUsername, logs]);
@@ -264,12 +265,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     appendLogs([result.message]);
   };
 
-  
-function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, maxCe: number): boolean {
-  if (maxCe <= 0) return false;
-  const cost = skill.ceCost ?? 0;
-  return cost <= 2 || /punho|golpe|marcial|soco|chute|arte|divergente|arma|corpo/i.test(skill.name ?? '');
-}
+  function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, maxCe: number): boolean {
+    if (maxCe <= 0) return false;
+    const cost = skill.ceCost ?? 0;
+    return cost <= 2 || /punho|golpe|marcial|soco|chute|arte|divergente|arma|corpo/i.test(skill.name ?? '');
+  }
 
   const isMakiZeroCe = (card?: { id?: string; name?: string; maxCe?: number }) =>
     Boolean(card && (card.id === 'maki' || /maki/i.test(card.name ?? '') || (card.maxCe ?? 0) <= 0));
@@ -280,6 +280,15 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
       return;
     }
     setInventoryNotification(`Ferramenta ${itemId} equipada em ${characterId}.`);
+  };
+
+  const handleRollCornerItem = () => {
+    if (battleOver) return;
+    const rolled = rollBattleItemDrop(ITEM_CARDS);
+    if (!rolled) return;
+    setCornerItem(rolled);
+    setInventoryNotification(`${rolled.name} (${rolled.gradeLevel} · +${rolled.bonusDamage}) sorteado na arena.`);
+    appendLogs([`🎲 Item sorteado no canto da arena: ${rolled.name} (${rolled.gradeLevel}, +${rolled.bonusDamage} dano).`]);
   };
 
   const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
@@ -308,8 +317,8 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
       activeAttacker.maxCe <= 0
         ? 'Sem EA'
         : skillCeEnabled
-          ? 'Infus?o EA: ON'
-          : 'Infus?o EA: OFF (f?sico)';
+          ? 'Infusão EA: ON'
+          : 'Infusão EA: OFF (físico)';
     void infusionTag;
     const canUseCe = skillCeEnabled && activeAttacker.maxCe > 0;
     const isBasicOrMartial =
@@ -323,7 +332,10 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
     const infusionMultiplier = canUseCe ? 1.15 : isBasicOrMartial ? 0.8 : 0.65;
     void effectiveCeCost;
     void infusionMultiplier;
-    const currentCd = Math.max(cooldowns[activeAttacker.id]?.[cardKey] ?? 0, cooldowns[activeAttacker.id]?.[skill.id] ?? 0);
+    const currentCd = Math.max(
+      cooldowns[activeAttacker.id]?.[cardKey] ?? 0,
+      cooldowns[activeAttacker.id]?.[skill.id] ?? 0
+    );
     if (currentCd > 0) {
       appendLogs([`⏳ ${skill.name} está em recarga (${currentCd} turno(s) restante(s)).`]);
       return;
@@ -426,6 +438,11 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
       setInventoryNotification(`${granted.name} entrou no inventário.`);
     }
 
+    const rolledCorner = rollBattleItemDrop(ITEM_CARDS);
+    if (rolledCorner) {
+      setCornerItem(rolledCorner);
+    }
+
     setCooldowns(nextCooldowns);
     setPlayerSlots(nextPlayerSlots);
     setEnemySlots(nextEnemySlots);
@@ -441,7 +458,10 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
     <section className="arena-root">
       <header className="arena-topbar">
         <div>
-          <h2>Tabuleiro T?tico ? {battleMode}{roomId ? ` ? Sala ${roomId.slice(-4)} (${isHost ? "Host" : "Convidado"})` : ""}</h2>
+          <h2>
+            Tabuleiro Tático · {battleMode}
+            {roomId ? ` · Sala ${roomId.slice(-4)} (${isHost ? 'Host' : 'Convidado'})` : ''}
+          </h2>
           <p className="arena-meta">
             Turno <strong>{turn}</strong> | Próximo item de turno: <strong>{5 - (turn % 5 || 5)}t</strong> | Espaços ativos: <strong>{playerTeam.length}/{slotCap}</strong>
           </p>
@@ -464,12 +484,12 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
             Sair da arena
           </button>
         </div>
-      
+
         <button
           type="button"
           className={`app-nav-btn ${ceInfusionEnabled ? 'is-active' : ''}`}
           onClick={() => setCeInfusionEnabled((prev) => !prev)}
-          title="Alterna o refor?o de Energia Amaldi?oada nos golpes"
+          title="Alterna o reforço de Energia Amaldiçoada nos golpes"
         >
           EA: {ceInfusionEnabled ? 'Ligada' : 'Desligada'}
         </button>
@@ -666,61 +686,61 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                 <h3>Habilidades</h3>
                 <div className="arena-deck-cards-grid">
                   {expandedDeck.card.skills.map((skill, skillIndex) => {
-                      const skillKey = `${expandedDeck.card.id}:${skill.id}`;
-                      const skillCeEnabled = skillCeOverrides[skillKey] ?? ceInfusionEnabled;
-                      const showSkillCeToggle =
-                        expandedSheet.team === 'player' &&
-                        isMartialOrPertinentSkill(skill, expandedDeck.card.maxCe);
-                      const technique = expandedSheet.techniques.find(
-                        (card) => card.ownerId === expandedDeck.card.id && card.name === skill.name
-                      );
-                      const remaining =
-                        cooldowns[expandedDeck.card.id]?.[skill.id] ??
-                        technique?.cooldownRemaining ??
-                        0;
-                      const canUse =
-                        expandedSheet.team === 'player' &&
-                        !battleOver &&
-                        remaining <= 0 &&
-                        expandedDeck.card.currentHp > 0;
-                      return (
-                        <div key={skill.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                          {showSkillCeToggle && (
-                            <button
-                              type="button"
-                              className={`app-nav-btn ${skillCeEnabled ? 'is-active' : ''}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleSkillCeOverride(expandedDeck.card.id, skill.id);
-                              }}
-                            >
-                              EA Skill: {skillCeEnabled ? 'ON' : 'OFF'}
-                            </button>
-                          )}
-                          <JjkCard
-                        title={skill.name}
-                        categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
-                        mainBadgeValue={skill.ceCost}
-                        subBadgeTop={skill.damage}
-                        subBadgeBottom={remaining ? `${remaining} CD` : `${technique?.cooldownMax ?? 1} CD`}
-                        pipsCount={skill.isKokusenEligible ? 5 : 3}
-                        imageUrl={skill.imageUrl}
-                        artInitials={skill.name.slice(0, 2).toUpperCase()}
-                        artSubtitle={expandedDeck.card.name}
-                        accentColor={expandedSheet.team === 'player' ? '#3b82f6' : '#ef4444'}
-                        description={skill.description}
-                        footerCode={`${remaining ? `RECARGA ${remaining}T` : 'CLIQUE PARA ATACAR'} · EA ${skill.ceCost}`}
-                        disabled={expandedSheet.team !== 'player' || !canUse}
-                        onClick={() => {
-                          if (!canUse) return;
-                          const attackerIndex = playerTeam.findIndex((card) => card.id === expandedDeck.card.id);
-                          if (attackerIndex >= 0) setSelectedAttackerIndex(attackerIndex);
-                          handleUseSkill(skillIndex, skill.id);
-                        }}
-                      />
-                        </div>
-                      );
-                    })}
+                    const skillKey = `${expandedDeck.card.id}:${skill.id}`;
+                    const skillCeEnabled = skillCeOverrides[skillKey] ?? ceInfusionEnabled;
+                    const showSkillCeToggle =
+                      expandedSheet.team === 'player' &&
+                      isMartialOrPertinentSkill(skill, expandedDeck.card.maxCe);
+                    const technique = expandedSheet.techniques.find(
+                      (card) => card.ownerId === expandedDeck.card.id && card.name === skill.name
+                    );
+                    const remaining =
+                      cooldowns[expandedDeck.card.id]?.[skill.id] ??
+                      technique?.cooldownRemaining ??
+                      0;
+                    const canUse =
+                      expandedSheet.team === 'player' &&
+                      !battleOver &&
+                      remaining <= 0 &&
+                      expandedDeck.card.currentHp > 0;
+                    return (
+                      <div key={skill.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        {showSkillCeToggle && (
+                          <button
+                            type="button"
+                            className={`app-nav-btn ${skillCeEnabled ? 'is-active' : ''}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSkillCeOverride(expandedDeck.card.id, skill.id);
+                            }}
+                          >
+                            EA Skill: {skillCeEnabled ? 'ON' : 'OFF'}
+                          </button>
+                        )}
+                        <JjkCard
+                          title={skill.name}
+                          categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
+                          mainBadgeValue={skill.ceCost}
+                          subBadgeTop={skill.damage}
+                          subBadgeBottom={remaining ? `${remaining} CD` : `${technique?.cooldownMax ?? 1} CD`}
+                          pipsCount={skill.isKokusenEligible ? 5 : 3}
+                          imageUrl={skill.imageUrl}
+                          artInitials={skill.name.slice(0, 2).toUpperCase()}
+                          artSubtitle={expandedDeck.card.name}
+                          accentColor={expandedSheet.team === 'player' ? '#3b82f6' : '#ef4444'}
+                          description={skill.description}
+                          footerCode={`${remaining ? `RECARGA ${remaining}T` : 'CLIQUE PARA ATACAR'} · EA ${skill.ceCost}`}
+                          disabled={expandedSheet.team !== 'player' || !canUse}
+                          onClick={() => {
+                            if (!canUse) return;
+                            const attackerIndex = playerTeam.findIndex((card) => card.id === expandedDeck.card.id);
+                            if (attackerIndex >= 0) setSelectedAttackerIndex(attackerIndex);
+                            handleUseSkill(skillIndex, skill.id);
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -805,6 +825,18 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
           </div>
         </section>
       )}
+
+      <div
+        className="arena-item-corner"
+        style={{
+          position: 'fixed',
+          right: 16,
+          bottom: 16,
+          zIndex: 40,
+        }}
+      >
+        <DeckItemCircle item={cornerItem} onClick={handleRollCornerItem} />
+      </div>
 
       <section className="arena-log-panel">
         <h3>Registro de Combate</h3>
