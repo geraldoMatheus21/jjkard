@@ -55,6 +55,44 @@ function saveLocalRequests(items: InviteRequestRecord[]): void {
   localStorage.setItem(LOCAL_REQUESTS_KEY, JSON.stringify(items));
 }
 
+export async function sendInviteCodeEmail(params: {
+  to: string;
+  code: string;
+  invitedBy: string;
+  name?: string;
+}): Promise<{ sent: boolean; error?: string }> {
+  const cleanTo = params.to.trim().toLowerCase();
+  if (!cleanTo.includes('@')) {
+    return { sent: false, error: 'E-mail de destino inválido.' };
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    return { sent: false, error: 'Supabase não configurado para envio remoto.' };
+  }
+
+  const { data, error } = await supabase.functions.invoke('send-invite-email', {
+    body: {
+      to: cleanTo,
+      name: params.name ?? cleanTo.split('@')[0],
+      code: params.code,
+      invitedBy: params.invitedBy,
+    },
+  });
+
+  if (error) {
+    return { sent: false, error: error.message };
+  }
+
+  if (data && typeof data === 'object' && 'ok' in data && !data.ok) {
+    return {
+      sent: false,
+      error: String((data as { error?: string }).error ?? 'Falha no envio do e-mail.'),
+    };
+  }
+
+  return { sent: true };
+}
+
 export async function listInviteCodes(): Promise<InviteCodeRecord[]> {
   const local = readLocalInvites();
   if (!isSupabaseConfigured || !supabase) return local;
@@ -84,9 +122,14 @@ export async function createInviteCode(
   createdBy: string,
   maxUses = 1,
   allowedEmail?: string
-): Promise<{ ok: true; invite: InviteCodeRecord } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; invite: InviteCodeRecord; emailSent: boolean; emailError?: string }
+  | { ok: false; error: string }
+> {
   const code = generateRandomCode();
   const normalizedEmail = allowedEmail?.trim().toLowerCase() || null;
+
+  let createdInvite: InviteCodeRecord | null = null;
 
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase.rpc('create_invite_code_rpc', {
@@ -102,7 +145,7 @@ export async function createInviteCode(
 
     const row = Array.isArray(data) ? data[0] : data;
     if (row) {
-      const invite: InviteCodeRecord = {
+      createdInvite = {
         code: String(row.code),
         createdBy: String(row.created_by),
         allowedEmail: row.allowed_email ? String(row.allowed_email).toLowerCase() : null,
@@ -111,22 +154,38 @@ export async function createInviteCode(
         active: Boolean(row.active),
         createdAt: String(row.created_at),
       };
-      saveLocalInvites([invite, ...readLocalInvites()]);
-      return { ok: true, invite };
     }
   }
 
-  const invite: InviteCodeRecord = {
-    code,
-    createdBy,
-    allowedEmail: normalizedEmail,
-    maxUses,
-    usesCount: 0,
-    active: true,
-    createdAt: new Date().toISOString(),
-  };
-  saveLocalInvites([invite, ...readLocalInvites()]);
-  return { ok: true, invite };
+  if (!createdInvite) {
+    createdInvite = {
+      code,
+      createdBy,
+      allowedEmail: normalizedEmail,
+      maxUses,
+      usesCount: 0,
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  saveLocalInvites([createdInvite, ...readLocalInvites()]);
+
+  if (normalizedEmail) {
+    const dispatch = await sendInviteCodeEmail({
+      to: normalizedEmail,
+      code: createdInvite.code,
+      invitedBy: createdBy,
+    });
+    return {
+      ok: true,
+      invite: createdInvite,
+      emailSent: dispatch.sent,
+      emailError: dispatch.error,
+    };
+  }
+
+  return { ok: true, invite: createdInvite, emailSent: false };
 }
 
 export async function redeemInviteCode(
@@ -251,13 +310,11 @@ export async function approveInviteRequest(
   request: InviteRequestRecord,
   creatorUsername: string
 ): Promise<
-  | { ok: true; invite: InviteCodeRecord; emailDispatched: boolean }
+  | { ok: true; invite: InviteCodeRecord; emailDispatched: boolean; emailError?: string }
   | { ok: false; error: string }
 > {
   const created = await createInviteCode(creatorUsername, 1, request.requesterEmail);
   if (!created.ok) return created;
-
-  let emailDispatched = false;
 
   if (isSupabaseConfigured && supabase) {
     await supabase
@@ -268,16 +325,6 @@ export async function approveInviteRequest(
         resolved_at: new Date().toISOString(),
       })
       .eq('id', request.id);
-
-    const { error: fnError } = await supabase.functions.invoke('send-invite-email', {
-      body: {
-        to: request.requesterEmail,
-        name: request.requesterName,
-        code: created.invite.code,
-        invitedBy: creatorUsername,
-      },
-    });
-    emailDispatched = !fnError;
   }
 
   const nextLocal = readLocalRequests().map((r) =>
@@ -287,5 +334,10 @@ export async function approveInviteRequest(
   );
   saveLocalRequests(nextLocal);
 
-  return { ok: true, invite: created.invite, emailDispatched };
+  return {
+    ok: true,
+    invite: created.invite,
+    emailDispatched: created.emailSent,
+    emailError: created.emailError,
+  };
 }

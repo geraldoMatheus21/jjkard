@@ -4,6 +4,7 @@ import {
   createInviteCode,
   listInviteCodes,
   listInviteRequests,
+  sendInviteCodeEmail,
   type InviteCodeRecord,
   type InviteRequestRecord,
 } from '../engine/inviteStore';
@@ -15,9 +16,8 @@ interface InviteGeneratorCardProps {
 export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creatorUsername }) => {
   const [invites, setInvites] = useState<InviteCodeRecord[]>([]);
   const [requests, setRequests] = useState<InviteRequestRecord[]>([]);
-  const [allowedEmail, setAllowedEmail] = useState('');
-  const [maxUses, setMaxUses] = useState(1);
-  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const [targetEmail, setTargetEmail] = useState('');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -28,29 +28,56 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
     });
   }, []);
 
-  const handleGenerate = async (e: React.FormEvent) => {
+  const handleGenerateAndSend = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    const cleanEmail = allowedEmail.trim().toLowerCase();
-    if (cleanEmail && !cleanEmail.includes('@')) {
-      setError('Informe um e-mail válido ou deixe em branco para convite livre.');
+    setStatusMessage(null);
+
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    if (!cleanEmail.includes('@')) {
+      setError('Digite o e-mail do amigo para enviar o código de convite.');
       return;
     }
 
     setBusy(true);
     try {
-      const res = await createInviteCode(creatorUsername, maxUses, cleanEmail || undefined);
+      const res = await createInviteCode(creatorUsername, 1, cleanEmail);
       if (!res.ok) {
         setError(res.error);
         return;
       }
+
       setInvites((prev) => [res.invite, ...prev]);
-      const shareText = res.invite.allowedEmail
-        ? `E-mail: ${res.invite.allowedEmail} | Código: ${res.invite.code}`
-        : res.invite.code;
-      await navigator.clipboard?.writeText(shareText);
-      setCopiedText(shareText);
-      setAllowedEmail('');
+      setTargetEmail('');
+
+      if (res.emailSent) {
+        setStatusMessage(`✅ Código ${res.invite.code} gerado e enviado para ${cleanEmail}!`);
+      } else {
+        setStatusMessage(
+          `⚠️ Código ${res.invite.code} criado para ${cleanEmail}, mas o disparo automático falhou (${res.emailError ?? 'Edge Function send-invite-email pendente'}).`
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async (inv: InviteCodeRecord) => {
+    if (!inv.allowedEmail) return;
+    setError(null);
+    setStatusMessage(null);
+    setBusy(true);
+    try {
+      const dispatch = await sendInviteCodeEmail({
+        to: inv.allowedEmail,
+        code: inv.code,
+        invitedBy: creatorUsername,
+      });
+      if (dispatch.sent) {
+        setStatusMessage(`✅ Código ${inv.code} reenviado para ${inv.allowedEmail}!`);
+      } else {
+        setError(`Não foi possível enviar para ${inv.allowedEmail}: ${dispatch.error ?? 'verifique a Edge Function'}`);
+      }
     } finally {
       setBusy(false);
     }
@@ -58,6 +85,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
 
   const handleApproveRequest = async (req: InviteRequestRecord) => {
     setError(null);
+    setStatusMessage(null);
     setBusy(true);
     try {
       const res = await approveInviteRequest(req, creatorUsername);
@@ -72,17 +100,12 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
         )
       );
 
-      const subject = encodeURIComponent('Seu convite para o Jujutsu Cards');
-      const body = encodeURIComponent(
-        `Fala ${req.requesterName}!\n\nSeu acesso ao Jujutsu Cards foi liberado.\nE-mail autorizado: ${req.requesterEmail}\nCódigo de convite: ${res.invite.code}\n\nCole o código na tela inicial para criar sua conta.`
-      );
-      await navigator.clipboard?.writeText(res.invite.code);
-
       if (res.emailDispatched) {
-        setCopiedText(`E-mail enviado automaticamente para ${req.requesterEmail} (${res.invite.code})!`);
+        setStatusMessage(`✅ Pedido aprovado! Código ${res.invite.code} enviado para ${req.requesterEmail}.`);
       } else {
-        setCopiedText(`Código ${res.invite.code} gerado e copiado! Abrindo envio para ${req.requesterEmail}...`);
-        window.open(`mailto:${req.requesterEmail}?subject=${subject}&body=${body}`, '_blank');
+        setStatusMessage(
+          `⚠️ Pedido aprovado (${res.invite.code}), mas o envio automático falhou: ${res.emailError ?? 'Edge Function pendente'}.`
+        );
       }
     } finally {
       setBusy(false);
@@ -94,17 +117,17 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
   return (
     <section className="portal-card" style={{ marginTop: 16 }}>
       <div>
-        <span className="portal-eyebrow">BETA FECHADO · CONVITES & SOLICITAÇÕES</span>
-        <h3 style={{ margin: '4px 0' }}>Gerador de Convites e Pedidos por E-mail</h3>
+        <span className="portal-eyebrow">BETA FECHADO · ENVIO POR E-MAIL</span>
+        <h3 style={{ margin: '4px 0' }}>Gerar e Enviar Código de Convite por E-mail</h3>
         <p className="portal-muted" style={{ margin: 0 }}>
-          Aprove pedidos de amigos ou registre um e-mail manualmente para gerar o código.
+          Informe o e-mail do amigo para gerar um código único e disparar direto para a caixa de entrada dele.
         </p>
       </div>
 
       {pendingRequests.length > 0 && (
         <div style={{ marginTop: 12 }}>
           <strong style={{ color: '#facc15' }}>
-            Solicitações Aguardando Aprovação ({pendingRequests.length})
+            Solicitações Pendentes ({pendingRequests.length})
           </strong>
           <ul className="portal-about-list" style={{ marginTop: 8 }}>
             {pendingRequests.map((req) => (
@@ -121,7 +144,7 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
                   disabled={busy}
                   onClick={() => handleApproveRequest(req)}
                 >
-                  Aprovar e Enviar por E-mail
+                  Aprovar e Enviar E-mail
                 </button>
               </li>
             ))}
@@ -130,69 +153,55 @@ export const InviteGeneratorCard: React.FC<InviteGeneratorCardProps> = ({ creato
       )}
 
       <form
-        onSubmit={handleGenerate}
+        onSubmit={handleGenerateAndSend}
         style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, alignItems: 'center' }}
       >
         <input
           type="email"
           className="arena-enemy-select"
-          style={{ flex: '1 1 240px' }}
-          value={allowedEmail}
-          onChange={(e) => setAllowedEmail(e.target.value)}
+          style={{ flex: '1 1 260px' }}
+          value={targetEmail}
+          onChange={(e) => setTargetEmail(e.target.value)}
           placeholder="E-mail do amigo (ex.: amigo@email.com)"
+          required
         />
 
-        <select
-          className="arena-enemy-select"
-          value={maxUses}
-          onChange={(e) => setMaxUses(Number(e.target.value))}
-        >
-          <option value={1}>1 uso</option>
-          <option value={3}>3 usos</option>
-          <option value={5}>5 usos</option>
-        </select>
-
         <button type="submit" className="portal-btn portal-btn--primary" disabled={busy}>
-          {busy ? 'Gerando...' : 'Registrar e Copiar'}
+          {busy ? 'Enviando...' : 'Gerar e Enviar por E-mail'}
         </button>
       </form>
 
       {error && <p className="portal-error" style={{ marginTop: 8 }}>{error}</p>}
-      {copiedText && (
-        <p style={{ color: '#7ed957', margin: '10px 0 0' }}>
-          {copiedText}
+      {statusMessage && (
+        <p style={{ color: '#7ed957', margin: '10px 0 0', fontSize: '0.92rem' }}>
+          {statusMessage}
         </p>
       )}
 
       {invites.length > 0 && (
         <ul className="portal-about-list" style={{ marginTop: 12 }}>
-          {invites.slice(0, 10).map((inv) => {
-            const shareText = inv.allowedEmail
-              ? `E-mail: ${inv.allowedEmail} | Código: ${inv.code}`
-              : inv.code;
-            return (
-              <li
-                key={inv.code}
-                style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
-              >
-                <span>
-                  <strong>{inv.code}</strong>
-                  {inv.allowedEmail ? ` · ${inv.allowedEmail}` : ' · Qualquer e-mail'} · Usos:{' '}
-                  {inv.usesCount}/{inv.maxUses} ({inv.active ? 'Ativo' : 'Esgotado'})
-                </span>
+          {invites.slice(0, 10).map((inv) => (
+            <li
+              key={inv.code}
+              style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}
+            >
+              <span>
+                <strong>{inv.code}</strong>
+                {inv.allowedEmail ? ` · ${inv.allowedEmail}` : ''} ·{' '}
+                {inv.active ? 'Aguardando uso' : 'Usado'}
+              </span>
+              {inv.allowedEmail && inv.active && (
                 <button
                   type="button"
                   className="portal-btn"
-                  onClick={() => {
-                    void navigator.clipboard?.writeText(shareText);
-                    setCopiedText(`Copiado: ${shareText}`);
-                  }}
+                  disabled={busy}
+                  onClick={() => handleResend(inv)}
                 >
-                  Copiar
+                  Reenviar E-mail
                 </button>
-              </li>
-            );
-          })}
+              )}
+            </li>
+          ))}
         </ul>
       )}
     </section>
