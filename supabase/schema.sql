@@ -106,7 +106,6 @@ drop policy if exists "profiles_update_own" on public.player_profiles;
 create policy "profiles_update_own" on public.player_profiles
   for update using (auth.uid()::text = id)
   with check (auth.uid()::text = id);
-
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -202,7 +201,6 @@ drop trigger if exists prevent_profile_banned_change on public.player_profiles;
 create trigger prevent_profile_banned_change
 before update of banned on public.player_profiles
 for each row execute function public.prevent_profile_banned_change();
-
 -- Após criar admin@jjkcards.com em Authentication > Users, execute este bloco
 -- (ou ajuste o e-mail para a conta administrativa real).
 insert into public.player_profiles (

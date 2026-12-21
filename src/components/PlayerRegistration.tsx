@@ -206,7 +206,6 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         setError('Esta conta foi banida.');
         return;
       }
-
       const authenticatedRole: 'player' | 'admin' =
         existing?.role === 'admin' ? 'admin' : 'player';
 
