@@ -1,5 +1,5 @@
 ﻿import React, { useMemo, useState } from 'react';
-import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
+import type { BattleMode, BoardItem, BoardSlot, CharacterCard, DeckActionCard } from '../types/jjk';
 import {
   activateUtahimeRitual,
   checkChosoGriefAscension,
@@ -12,7 +12,12 @@ import {
   processTurnEnd,
 } from '../engine/battleRules';
 import { createInitialDeckState, drawFromDeck, consumeCardFromHand } from '../engine/deckBuilder';
-import type { DeckActionCard } from '../types/jjk';
+import {
+  buildCharacterDeckSheet,
+  setCardCooldown,
+  tickCooldowns,
+  type CooldownMap,
+} from '../engine/deckCooldown';
 import { JjkCard } from './JjkCard';
 import './BattleArena.css';
 
@@ -28,7 +33,7 @@ function buildSlotsFromTeam(team: CharacterCard[]): BoardSlot[] {
   team.slice(0, 5).forEach((card, idx) => {
     slots[idx] = {
       index: idx as 0 | 1 | 2 | 3 | 4,
-      occupant: structuredClone(card),
+      occupant: card.currentHp > 0 ? structuredClone(card) : null,
       deployedAtTurn: 1,
     };
   });
@@ -47,6 +52,9 @@ function syncTeamIntoSlots(slots: BoardSlot[], updatedTeam: CharacterCard[], tur
     if (!slot.occupant) return slot;
     const replacement = byId.get(slot.occupant.id);
     if (!replacement) return slot;
+    if (replacement.currentHp <= 0) {
+      return { ...slot, occupant: null };
+    }
     return {
       ...slot,
       occupant: replacement,
@@ -67,20 +75,33 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const [deckState, setDeckState] = useState(() => createInitialDeckState(playerInitialTeam, 4));
   const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam));
   const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam));
+  const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>
+    [...playerInitialTeam, ...enemyInitialTeam]
+      .filter((c) => c.currentHp <= 0)
+      .map((c) => c.id)
+  );
+  const [cooldowns, setCooldowns] = useState<CooldownMap>({});
+  const [expandedDeck, setExpandedDeck] = useState<{ team: 'player' | 'enemy'; card: CharacterCard } | null>(
+    null
+  );
+
   const [benchQueue, setBenchQueue] = useState<CharacterCard[]>(() =>
-    playerInitialTeam.slice(slotCap).map((c) => structuredClone(c))
+    playerInitialTeam
+      .slice(slotCap)
+      .filter((c) => c.currentHp > 0)
+      .map((c) => structuredClone(c))
   );
   const [inventory, setInventory] = useState<BoardItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [selectedEquipTargetId, setSelectedEquipTargetId] = useState<string>(
-    () => playerInitialTeam[0]?.id ?? ''
+    () => playerInitialTeam.find((c) => c.currentHp > 0)?.id ?? ''
   );
 
   const [selectedAttackerIndex, setSelectedAttackerIndex] = useState(0);
   const [selectedTargetIndex, setSelectedTargetIndex] = useState(0);
   const [battleOver, setBattleOver] = useState<'player' | 'enemy' | null>(null);
   const [logs, setLogs] = useState<string[]>([
-    `Cortina erguida em modo ${battleMode} (teto de ${slotCap} espaços por lado). Itens concedidos a cada 5 turnos.`,
+    `Cortina erguida em modo ${battleMode} (teto de ${slotCap} espaços por lado). Azul = Aliado · Vermelho = Rival.`,
   ]);
 
   const playerTeam = useMemo(() => extractLivingCards(playerSlots), [playerSlots]);
@@ -90,21 +111,40 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const activeTarget = enemyTeam[selectedTargetIndex] ?? enemyTeam[0] ?? null;
 
   const hasEmptyPlayerSlot = useMemo(
-    () =>
-      playerSlots
-        .slice(0, slotCap)
-        .some((slot) => slot.occupant === null),
+    () => playerSlots.slice(0, slotCap).some((slot) => slot.occupant === null),
     [playerSlots, slotCap]
   );
+
+  const expandedSheet = useMemo(() => {
+    if (!expandedDeck) return null;
+    const isDefeated = expandedDeck.card.currentHp <= 0 || defeatedIds.includes(expandedDeck.card.id);
+    return buildCharacterDeckSheet(
+      { ...expandedDeck.card, currentHp: isDefeated ? 0 : expandedDeck.card.currentHp },
+      expandedDeck.team,
+      cooldowns
+    );
+  }, [expandedDeck, cooldowns, defeatedIds]);
 
   const appendLogs = (entries: string[]) => {
     setLogs((prev) => [...entries, ...prev].slice(0, 80));
   };
 
+  const registerDefeatedFromSlots = (pSlots: BoardSlot[], eSlots: BoardSlot[]) => {
+    const newlyDead = [...pSlots, ...eSlots]
+      .map((s) => s.occupant)
+      .filter((c): c is CharacterCard => Boolean(c && c.currentHp <= 0))
+      .map((c) => c.id);
+    if (newlyDead.length === 0) return;
+    setDefeatedIds((prev) => Array.from(new Set([...prev, ...newlyDead])));
+    setBenchQueue((prev) => prev.filter((c) => !newlyDead.includes(c.id)));
+  };
+
   const evaluateOutcome = (nextPlayerSlots: BoardSlot[], nextEnemySlots: BoardSlot[]) => {
     const alivePlayers = extractLivingCards(nextPlayerSlots);
     const aliveEnemies = extractLivingCards(nextEnemySlots);
-    const hasBenchDeploy = benchQueue.length > 0 && nextPlayerSlots.slice(0, slotCap).some((s) => s.occupant === null);
+    const hasBenchDeploy =
+      benchQueue.some((c) => c.currentHp > 0 && !defeatedIds.includes(c.id)) &&
+      nextPlayerSlots.slice(0, slotCap).some((s) => s.occupant === null);
 
     if (aliveEnemies.length === 0) {
       setBattleOver('player');
@@ -125,6 +165,10 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
   const handleDeployBenchCharacter = (characterId: string, targetSlotIndex: number) => {
     if (battleOver) return;
+    if (defeatedIds.includes(characterId)) {
+      appendLogs(['🚫 Carta com HP zerado está bloqueada e não pode entrar em campo.']);
+      return;
+    }
     if (targetSlotIndex >= slotCap) {
       appendLogs([`Slot ${targetSlotIndex + 1} fora do limite do modo ${battleMode}.`]);
       return;
@@ -136,7 +180,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       return;
     }
 
-    const card = benchQueue.find((c) => c.id === characterId);
+    const card = benchQueue.find((c) => c.id === characterId && c.currentHp > 0);
     if (!card) return;
 
     const nextSlots = playerSlots.map((s) =>
@@ -153,6 +197,10 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
   const handleEquipSelectedItem = () => {
     if (battleOver || !selectedItemId || !selectedEquipTargetId) return;
+    if (defeatedIds.includes(selectedEquipTargetId)) {
+      appendLogs(['🚫 Não é possível equipar item em carta derrotada.']);
+      return;
+    }
 
     const result = equipItemToCharacter(playerTeam, inventory, selectedEquipTargetId, selectedItemId);
     const nextSlots = syncTeamIntoSlots(playerSlots, result.updatedTeam, turn);
@@ -164,7 +212,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   };
 
   const handleTriggerUtahimeRitual = () => {
-    if (battleOver || !activeAttacker) return;
+    if (battleOver || !activeAttacker || activeAttacker.currentHp <= 0) return;
     const ritual = activateUtahimeRitual(activeAttacker, battleMode, playerTeam);
     if (!ritual.success) {
       appendLogs([ritual.message]);
@@ -177,15 +225,30 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     appendLogs([ritual.message]);
   };
 
-  const handleUseSkill = (skillIndex: number) => {
+  const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
     if (battleOver || !activeAttacker || !activeTarget) return;
+    if (activeAttacker.currentHp <= 0 || defeatedIds.includes(activeAttacker.id)) {
+      appendLogs([`🚫 ${activeAttacker.name} está com HP zerado e não pode agir.`]);
+      return;
+    }
+
     const skill = activeAttacker.skills[skillIndex];
     if (!skill) return;
+
+    const cardKey = sourceCardId ?? skill.id;
+    const currentCd = cooldowns[activeAttacker.id]?.[cardKey] ?? 0;
+    if (currentCd > 0) {
+      appendLogs([`⏳ ${skill.name} está em recarga (${currentCd} turno(s) restante(s)).`]);
+      return;
+    }
 
     const roundLogs: string[] = [];
 
     const playerAttack = executeAttack(activeAttacker, activeTarget, skill);
     roundLogs.push(...playerAttack.logMessages);
+
+    const baseCd = skill.isKokusenEligible ? 3 : skill.damage >= 35 ? 3 : skill.ceCost >= 25 ? 2 : 1;
+    let nextCooldowns = setCardCooldown(cooldowns, activeAttacker.id, cardKey, baseCd);
 
     let nextPlayerTeam = playerTeam.map((c) =>
       c.id === playerAttack.updatedAttacker.id ? playerAttack.updatedAttacker : c
@@ -195,7 +258,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     );
 
     const healAmount = skill.heal ?? 0;
-    if (healAmount > 0) {
+    if (healAmount > 0 && playerAttack.updatedAttacker.currentHp > 0) {
       nextPlayerTeam = nextPlayerTeam.map((c) =>
         c.id === playerAttack.updatedAttacker.id
           ? { ...c, currentHp: Math.min(c.maxHp, c.currentHp + healAmount) }
@@ -210,8 +273,10 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
     let nextPlayerSlots = syncTeamIntoSlots(playerSlots, nextPlayerTeam, turn);
     let nextEnemySlots = syncTeamIntoSlots(enemySlots, nextEnemyTeam, turn);
+    registerDefeatedFromSlots(nextPlayerSlots, nextEnemySlots);
 
     if (evaluateOutcome(nextPlayerSlots, nextEnemySlots)) {
+      setCooldowns(nextCooldowns);
       setPlayerSlots(nextPlayerSlots);
       setEnemySlots(nextEnemySlots);
       appendLogs(roundLogs);
@@ -224,7 +289,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const aiAction = pickAiAction(livingEnemies, livingPlayers);
     if (aiAction) {
       const { actor: aiActor, skill: aiSkill, target: aiTarget } = aiAction;
-      if (aiSkill && aiTarget) {
+      if (aiSkill && aiTarget && aiActor.currentHp > 0) {
         const aiAttack = executeAttack(aiActor, aiTarget, aiSkill);
         roundLogs.push(...aiAttack.logMessages);
 
@@ -241,6 +306,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
         nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, nextPlayerTeam, turn);
         nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, nextEnemyTeam, turn);
+        registerDefeatedFromSlots(nextPlayerSlots, nextEnemySlots);
       }
     }
 
@@ -250,6 +316,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
     nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, playerTurnEnd.updatedTeam, turn);
     nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, enemyTurnEnd.updatedTeam, turn);
+    nextCooldowns = tickCooldowns(nextCooldowns);
 
     const nextTurn = turn + 1;
     const nextInventory = grantAlternatingItem(inventory, nextTurn);
@@ -261,6 +328,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       }
     }
 
+    setCooldowns(nextCooldowns);
     setPlayerSlots(nextPlayerSlots);
     setEnemySlots(nextEnemySlots);
     setInventory(nextInventory);
@@ -284,6 +352,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   };
 
   const handlePlayHandCard = (cardIndex: number, card: DeckActionCard) => {
+    if (defeatedIds.includes(card.ownerId)) {
+      setLogs((prev) => [`🚫 ${card.ownerName} está derrotado (HP 0) e bloqueado.`, ...prev]);
+      return;
+    }
+
     const owner = playerSlots
       .map((s) => s.occupant)
       .filter((c): c is NonNullable<typeof c> => Boolean(c))
@@ -291,6 +364,12 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
     if (!owner) {
       setLogs((prev) => [`${card.ownerName} precisa estar ativo no tabuleiro para usar ${card.name}.`, ...prev]);
+      return;
+    }
+
+    const remainingCd = cooldowns[owner.id]?.[card.id] ?? 0;
+    if (remainingCd > 0) {
+      setLogs((prev) => [`⏳ ${card.name} em recarga (${remainingCd}t).`, ...prev]);
       return;
     }
 
@@ -302,16 +381,15 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     const afterConsume = consumeCardFromHand(deckState, String(cardIndex));
     const drawn = drawFromDeck(afterConsume, 1);
     setDeckState(drawn.state);
-    if (typeof handleUseSkill === 'function') {
-      const ownerSlotIdx = playerSlots.findIndex((slot) => slot.occupant?.id === owner.id);
-      if (ownerSlotIdx !== -1) {
-        setSelectedAttackerIndex(ownerSlotIdx);
-      }
-      const skillIdx = owner.skills.findIndex(
-        (sk) => sk.id === card.id || card.id.endsWith(`__${sk.id}`) || sk.name === card.name
-      );
-      handleUseSkill(skillIdx >= 0 ? skillIdx : 0);
+
+    const ownerSlotIdx = playerSlots.findIndex((slot) => slot.occupant?.id === owner.id);
+    if (ownerSlotIdx !== -1) {
+      setSelectedAttackerIndex(ownerSlotIdx);
     }
+    const skillIdx = owner.skills.findIndex(
+      (sk) => sk.id === card.id || card.id.endsWith(`__${sk.id}`) || sk.name === card.name
+    );
+    handleUseSkill(skillIdx >= 0 ? skillIdx : 0, card.id);
   };
 
   return (
@@ -324,7 +402,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           </p>
         </div>
         <div className="arena-controls">
-          <label htmlFor="target-select">Alvo:</label>
+          <label htmlFor="target-select">Alvo (Vermelho):</label>
           <select
             id="target-select"
             className="arena-enemy-select"
@@ -341,8 +419,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
       </header>
 
       <div className="arena-board-grid">
-        <div className="arena-side-panel">
-          <h3>Seu Tabuleiro (5 espaços · limite {battleMode})</h3>
+        <div className="arena-side-panel" style={{ borderColor: '#3b82f6' }}>
+          <h3 style={{ color: '#60a5fa' }}>Time Azul (Aliado · {battleMode})</h3>
           <div className="arena-slots-grid">
             {playerSlots.map((slot) => {
               const card = slot.occupant;
@@ -351,6 +429,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                 <div
                   key={slot.index}
                   className={`arena-slot-card ${isLockedByMode ? 'is-locked' : ''}`}
+                  style={{
+                    borderColor: '#3b82f6',
+                    cursor: card ? 'pointer' : 'default',
+                  }}
+                  onClick={() => card && setExpandedDeck({ team: 'player', card })}
                 >
                   <div className="arena-slot-header">
                     <span>Espaço {slot.index + 1}</span>
@@ -358,28 +441,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                   </div>
                   {card ? (
                     <>
-                      <strong>{card.name}</strong>
+                      <strong style={{ color: '#93c5fd' }}>{card.name}</strong>
                       <p className="arena-slot-stats">
                         HP {card.currentHp}/{card.maxHp} · EA {card.currentCe}/{card.maxCe}
                       </p>
-                      <p className="arena-slot-stats">
-                        {card.usesCeMitigation
-                          ? `Mitigação EA (Controle ${card.control})`
-                          : `Defesa Especial ${card.specialDefense}`}
-                      </p>
+                      <p className="arena-slot-stats">Clique para expandir deck ({card.skills.length} técnicas)</p>
                       <div className="arena-slot-badges">
                         {card.kokusenCooldownTurns > 0 && (
                           <span className="arena-tag-badge arena-tag-badge--cooldown">
                             Kokusen CD: {card.kokusenCooldownTurns}t
                           </span>
-                        )}
-                        {card.isChantingUtahime && (
-                          <span className="arena-tag-badge arena-tag-badge--chant">
-                            Ritual: {card.utahimeChantTurns}/5t
-                          </span>
-                        )}
-                        {card.chosoBloodRageBonus > 0 && (
-                          <span className="arena-tag-badge">+{card.chosoBloodRageBonus} ATQ</span>
                         )}
                         {card.equippedItems.length > 0 && (
                           <span className="arena-tag-badge">Itens: {card.equippedItems.length}</span>
@@ -387,7 +458,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                       </div>
                     </>
                   ) : (
-                    <p className="arena-slot-empty">Vazio — pronto para posicionamento gradual.</p>
+                    <p className="arena-slot-empty">Vazio ou derrotado (HP 0 bloqueado).</p>
                   )}
                 </div>
               );
@@ -395,37 +466,34 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           </div>
         </div>
 
-        <div className="arena-side-panel">
-          <h3>Tabuleiro Rival</h3>
+        <div className="arena-side-panel" style={{ borderColor: '#ef4444' }}>
+          <h3 style={{ color: '#f87171' }}>Time Vermelho (Rival)</h3>
           <div className="arena-slots-grid">
             {enemySlots.map((slot) => {
               const card = slot.occupant;
               return (
-                <div key={slot.index} className="arena-slot-card">
+                <div
+                  key={slot.index}
+                  className="arena-slot-card"
+                  style={{
+                    borderColor: '#ef4444',
+                    cursor: card ? 'pointer' : 'default',
+                  }}
+                  onClick={() => card && setExpandedDeck({ team: 'enemy', card })}
+                >
                   <div className="arena-slot-header">
                     <span>Espaço {slot.index + 1}</span>
                   </div>
                   {card ? (
                     <>
-                      <strong>{card.name}</strong>
+                      <strong style={{ color: '#fca5a5' }}>{card.name}</strong>
                       <p className="arena-slot-stats">
                         HP {card.currentHp}/{card.maxHp} · EA {card.currentCe}/{card.maxCe}
                       </p>
-                      <div className="arena-slot-badges">
-                        {card.kokusenCooldownTurns > 0 && (
-                          <span className="arena-tag-badge arena-tag-badge--cooldown">
-                            Kokusen CD: {card.kokusenCooldownTurns}t
-                          </span>
-                        )}
-                        {card.isChantingUtahime && (
-                          <span className="arena-tag-badge arena-tag-badge--chant">
-                            Ritual: {card.utahimeChantTurns}/5t
-                          </span>
-                        )}
-                      </div>
+                      <p className="arena-slot-stats">Clique para expandir deck ({card.skills.length} técnicas)</p>
                     </>
                   ) : (
-                    <p className="arena-slot-empty">Sem ocupante.</p>
+                    <p className="arena-slot-empty">Sem ocupante ou derrotado.</p>
                   )}
                 </div>
               );
@@ -434,21 +502,71 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
         </div>
       </div>
 
+      {expandedSheet && (
+        <section
+          className="portal-card"
+          style={{
+            marginTop: 16,
+            borderColor: expandedSheet.team === 'player' ? '#3b82f6' : '#ef4444',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h3 style={{ color: expandedSheet.team === 'player' ? '#60a5fa' : '#f87171', margin: 0 }}>
+              Deck Expandido: {expandedSheet.characterName} ({expandedSheet.team === 'player' ? 'Time Azul' : 'Time Vermelho'})
+            </h3>
+            <button type="button" className="portal-btn" onClick={() => setExpandedDeck(null)}>
+              Fechar
+            </button>
+          </div>
+          {expandedSheet.defeated && (
+            <p className="portal-error">HP zerado — esta carta está bloqueada e não pode jogar.</p>
+          )}
+          <h4>Técnicas ({expandedSheet.techniques.length})</h4>
+          <ul className="portal-about-list">
+            {expandedSheet.techniques.map((tech) => (
+              <li key={tech.id} style={{ color: expandedSheet.team === 'player' ? '#93c5fd' : '#fca5a5' }}>
+                <strong>{tech.name}</strong> · EA {tech.ceCost} · Dano {tech.damage} ·{' '}
+                {tech.cooldownRemaining > 0
+                  ? `Em recarga (${tech.cooldownRemaining}t)`
+                  : `Pronta (CD ${tech.cooldownMax}t)`}
+              </li>
+            ))}
+          </ul>
+          <h4>Equipamentos ({expandedSheet.equipment.length})</h4>
+          {expandedSheet.equipment.length === 0 ? (
+            <p className="portal-muted">Nenhum equipamento fixo neste deck.</p>
+          ) : (
+            <ul className="portal-about-list">
+              {expandedSheet.equipment.map((eq) => (
+                <li key={eq.id} style={{ color: expandedSheet.team === 'player' ? '#93c5fd' : '#fca5a5' }}>
+                  <strong>{eq.name}</strong> — {eq.description}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
       {benchQueue.length > 0 && (
         <section className="arena-bench-panel">
           <h3>Reserva / Posicionamento Gradual</h3>
           <div className="arena-bench-list">
             {benchQueue.map((card) => {
+              const isDead = card.currentHp <= 0 || defeatedIds.includes(card.id);
               const firstOpenSlot = playerSlots.find((s) => s.index < slotCap && s.occupant === null);
               return (
                 <div key={card.id} className="arena-bench-item">
-                  <span>{card.name} (HP {card.maxHp})</span>
+                  <span>{card.name} (HP {card.currentHp}/{card.maxHp})</span>
                   <button
                     type="button"
-                    disabled={!hasEmptyPlayerSlot || !firstOpenSlot || Boolean(battleOver)}
+                    disabled={isDead || !hasEmptyPlayerSlot || !firstOpenSlot || Boolean(battleOver)}
                     onClick={() => firstOpenSlot && handleDeployBenchCharacter(card.id, firstOpenSlot.index)}
                   >
-                    {firstOpenSlot ? `Entrar no Espaço ${firstOpenSlot.index + 1}` : 'Sem espaço'}
+                    {isDead
+                      ? 'Bloqueado (HP 0)'
+                      : firstOpenSlot
+                        ? `Entrar no Espaço ${firstOpenSlot.index + 1}`
+                        : 'Sem espaço'}
                   </button>
                 </div>
               );
@@ -494,7 +612,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
       <section className="arena-actions-panel">
         <div className="arena-attacker-bar">
-          <label htmlFor="attacker-select">Atuante:</label>
+          <label htmlFor="attacker-select">Atuante (Azul):</label>
           <select
             id="attacker-select"
             className="arena-enemy-select"
@@ -515,50 +633,52 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           )}
         </div>
 
-        
-      <section className="arena-hand-panel">
-        <div className="arena-hand-header">
-          <h3>M?o de T?cnicas ({deckState.hand.length})</h3>
-          <div className="arena-hand-stats">
-            <span>Compra: {deckState.drawPile.length}</span>
-            <span>Descarte: {deckState.discardPile.length}</span>
+        <section className="arena-hand-panel">
+          <div className="arena-hand-header">
+            <h3>Mão de Técnicas ({deckState.hand.length})</h3>
+            <div className="arena-hand-stats">
+              <span>Compra: {deckState.drawPile.length}</span>
+              <span>Descarte: {deckState.discardPile.length}</span>
+            </div>
           </div>
-        </div>
-        <div className="arena-hand-grid">
-          {deckState.hand.map((card, idx) => {
-            const activeOwner = playerSlots
-              .map((s) => s.occupant)
-              .find((c) => c && c.id === card.ownerId && c.currentHp > 0);
-            const canCast = Boolean(activeOwner && activeOwner.currentCe >= card.ceCost);
+          <div className="arena-hand-grid">
+            {deckState.hand.map((card, idx) => {
+              const isDead = defeatedIds.includes(card.ownerId);
+              const activeOwner = !isDead
+                ? playerSlots
+                    .map((s) => s.occupant)
+                    .find((c) => c && c.id === card.ownerId && c.currentHp > 0)
+                : undefined;
+              const cd = activeOwner ? cooldowns[activeOwner.id]?.[card.id] ?? 0 : 0;
+              const canCast = Boolean(activeOwner && activeOwner.currentCe >= card.ceCost && cd === 0);
 
-            return (
-              <div key={`${card.id}-${idx}`} className="arena-hand-card-wrap">
-                <JjkCard
-                  title={card.name}
-                  categoryLabel="T?CNICA"
-                  mainBadgeValue={card.ceCost}
-                  subBadgeTop={card.damage}
-                  subBadgeBottom={card.heal ?? 0}
-                  description={card.description}
-                  footerCode={`${card.ownerName} ? ${activeOwner ? 'EM CAMPO' : 'FORA DE CAMPO'}`}
-                  accentColor={card.accentColor}
-                  imageUrl={card.imageUrl}
-                  artInitials={card.name.slice(0, 2).toUpperCase()}
-                  artSubtitle={card.ownerName}
-                  disabled={!canCast}
-                  onClick={() => handlePlayHandCard(idx, card)}
-                />
-                <div className="arena-hand-card-actions">
-                  <button type="button" onClick={() => handleDiscardCard(idx)}>
-                    Descartar (+1)
-                  </button>
+              return (
+                <div key={`${card.id}-${idx}`} className="arena-hand-card-wrap">
+                  <JjkCard
+                    title={card.name}
+                    categoryLabel={cd > 0 ? `CD ${cd}T` : 'TÉCNICA'}
+                    mainBadgeValue={card.ceCost}
+                    subBadgeTop={card.damage}
+                    subBadgeBottom={card.heal ?? 0}
+                    description={card.description}
+                    footerCode={`${card.ownerName} · ${isDead ? 'BLOQUEADO (HP 0)' : activeOwner ? 'EM CAMPO' : 'FORA DE CAMPO'}`}
+                    accentColor="#3b82f6"
+                    imageUrl={card.imageUrl}
+                    artInitials={card.name.slice(0, 2).toUpperCase()}
+                    artSubtitle={card.ownerName}
+                    disabled={!canCast}
+                    onClick={() => handlePlayHandCard(idx, card)}
+                  />
+                  <div className="arena-hand-card-actions">
+                    <button type="button" onClick={() => handleDiscardCard(idx)}>
+                      Descartar (+1)
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
+              );
+            })}
+          </div>
+        </section>
       </section>
 
       <section className="arena-log-panel">
@@ -574,5 +694,3 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 };
 
 export default BattleArena;
-
-
