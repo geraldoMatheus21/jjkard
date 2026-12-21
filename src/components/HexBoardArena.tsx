@@ -38,6 +38,14 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({
   enemyDeck,
   onAttackTarget,
 }) => {
+  const deckLookup = useMemo(() => {
+    const map = new Map<string, CharacterCard>();
+    for (const card of [...(playerDeck ?? []), ...(enemyDeck ?? [])]) {
+      map.set(card.id, card);
+    }
+    return map;
+  }, [playerDeck, enemyDeck]);
+
   const [mode, setMode] = useState<ArenaMode>('culling-game');
   const [playerCount, setPlayerCount] = useState<number>(6);
   const [combatants, setCombatants] = useState<HexCombatant[]>(() =>
@@ -203,6 +211,7 @@ export const HexBoardArena: React.FC<HexBoardArenaProps> = ({
 
   return (
     <section className="hex-arena-panel">
+      <span data-deck-count={deckLookup.size} style={{ display: 'none' }} />
       <div className="hex-arena-header">
         <strong>Arena Hex ? Jogo do Abate</strong>
         <label>
