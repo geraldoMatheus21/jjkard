@@ -3,6 +3,7 @@ import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { InviteGeneratorCard } from './components/InviteGeneratorCard';
+import { renewActiveTokenIfNeeded, saveActiveTokenSession } from './engine/inviteStore';
 import {
   AboutScreen,
   CreateRoomScreen,
@@ -145,6 +146,16 @@ export function App() {
     };
   }, [profile, activeRoom]);
 
+
+  useEffect(() => {
+    const checkToken = () => {
+      void renewActiveTokenIfNeeded(Boolean(profile));
+    };
+    checkToken();
+    const intervalId = window.setInterval(checkToken, 5 * 60 * 1000);
+    return () => window.clearInterval(intervalId);
+  }, [profile]);
+
   if (!profile) {
     return (
       <main className="app-shell">
@@ -164,6 +175,7 @@ export function App() {
     activeTab === 'lobby' && !activeRoom ? 'home' : activeTab;
 
   const handleLogout = () => {
+    saveActiveTokenSession(null);
     setMatchTeams(null);
     setActiveRoom(null);
     setProfile(null);

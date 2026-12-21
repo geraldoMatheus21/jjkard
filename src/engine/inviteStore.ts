@@ -8,6 +8,7 @@ export interface InviteCodeRecord {
   usesCount: number;
   active: boolean;
   createdAt: string;
+  expiresAt: string;
 }
 
 export interface InviteRequestRecord {
@@ -19,8 +20,16 @@ export interface InviteRequestRecord {
   createdAt: string;
 }
 
+export interface ActiveTokenSession {
+  code: string;
+  email: string;
+  expiresAt: string;
+}
+
 const LOCAL_INVITES_KEY = 'jjk_card_rpg_invites_v1';
 const LOCAL_REQUESTS_KEY = 'jjk_card_rpg_invite_requests_v1';
+const ACTIVE_TOKEN_KEY = 'jjk_card_rpg_active_token_v1';
+const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
 function generateRandomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -53,6 +62,68 @@ function readLocalRequests(): InviteRequestRecord[] {
 
 function saveLocalRequests(items: InviteRequestRecord[]): void {
   localStorage.setItem(LOCAL_REQUESTS_KEY, JSON.stringify(items));
+}
+
+export function readActiveTokenSession(): ActiveTokenSession | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_TOKEN_KEY);
+    return raw ? (JSON.parse(raw) as ActiveTokenSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveTokenSession(session: ActiveTokenSession | null): void {
+  if (!session) {
+    localStorage.removeItem(ACTIVE_TOKEN_KEY);
+    return;
+  }
+  localStorage.setItem(ACTIVE_TOKEN_KEY, JSON.stringify(session));
+}
+
+export async function renewActiveTokenIfNeeded(
+  isUserLoggedIn: boolean
+): Promise<{ valid: boolean; renewed: boolean; expiresAt: string | null }> {
+  const session = readActiveTokenSession();
+  if (!session) {
+    return { valid: true, renewed: false, expiresAt: null };
+  }
+
+  const now = Date.now();
+  const expMs = new Date(session.expiresAt).getTime();
+  const remainingMs = expMs - now;
+
+  // Se o jogador NAO esta logado e o token venceu, invalida a sessao
+  if (!isUserLoggedIn && remainingMs <= 0) {
+    saveActiveTokenSession(null);
+    return { valid: false, renewed: false, expiresAt: session.expiresAt };
+  }
+
+  // Se o jogador ESTA logado no momento em que esta perto de vencer (<= 1h) ou no exato instante da expiracao, renova +24h
+  const RENEW_WINDOW_MS = 60 * 60 * 1000;
+  if (isUserLoggedIn && remainingMs <= RENEW_WINDOW_MS) {
+    let nextExpiresAt = new Date(now + TWENTY_FOUR_HOURS_MS).toISOString();
+
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.rpc('renew_invite_token_rpc', {
+        p_code: session.code,
+      });
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!error && row?.ok && row?.expires_at) {
+        nextExpiresAt = String(row.expires_at);
+      }
+    }
+
+    const updatedLocal = readLocalInvites().map((inv) =>
+      inv.code === session.code ? { ...inv, expiresAt: nextExpiresAt } : inv
+    );
+    saveLocalInvites(updatedLocal);
+    saveActiveTokenSession({ ...session, expiresAt: nextExpiresAt });
+
+    return { valid: true, renewed: true, expiresAt: nextExpiresAt };
+  }
+
+  return { valid: true, renewed: false, expiresAt: session.expiresAt };
 }
 
 export async function sendInviteCodeEmail(params: {
@@ -99,9 +170,9 @@ export async function listInviteCodes(): Promise<InviteCodeRecord[]> {
 
   const { data, error } = await supabase
     .from('invite_codes')
-    .select('code, created_by, allowed_email, max_uses, uses_count, active, created_at')
+    .select('code, created_by, allowed_email, max_uses, uses_count, active, created_at, expires_at')
     .order('created_at', { ascending: false })
-    .limit(40);
+    .limit(50);
 
   if (error || !data) return local;
 
@@ -113,6 +184,9 @@ export async function listInviteCodes(): Promise<InviteCodeRecord[]> {
     usesCount: Number(row.uses_count ?? 0),
     active: Boolean(row.active),
     createdAt: String(row.created_at),
+    expiresAt: row.expires_at
+      ? String(row.expires_at)
+      : new Date(Date.now() + TWENTY_FOUR_HOURS_MS).toISOString(),
   }));
   saveLocalInvites(mapped);
   return mapped;
@@ -128,6 +202,7 @@ export async function createInviteCode(
 > {
   const code = generateRandomCode();
   const normalizedEmail = allowedEmail?.trim().toLowerCase() || null;
+  const fallbackExpires = new Date(Date.now() + TWENTY_FOUR_HOURS_MS).toISOString();
 
   let createdInvite: InviteCodeRecord | null = null;
 
@@ -153,6 +228,7 @@ export async function createInviteCode(
         usesCount: Number(row.uses_count ?? 0),
         active: Boolean(row.active),
         createdAt: String(row.created_at),
+        expiresAt: row.expires_at ? String(row.expires_at) : fallbackExpires,
       };
     }
   }
@@ -166,6 +242,7 @@ export async function createInviteCode(
       usesCount: 0,
       active: true,
       createdAt: new Date().toISOString(),
+      expiresAt: fallbackExpires,
     };
   }
 
@@ -188,13 +265,61 @@ export async function createInviteCode(
   return { ok: true, invite: createdInvite, emailSent: false };
 }
 
+export async function createBatchInviteCodes(
+  createdBy: string,
+  emails: string[]
+): Promise<{
+  results: Array<{
+    email: string;
+    ok: boolean;
+    code?: string;
+    emailSent?: boolean;
+    error?: string;
+  }>;
+}> {
+  const uniqueEmails = Array.from(
+    new Set(
+      emails
+        .map((e) => e.trim().toLowerCase())
+        .filter((e) => e.includes('@'))
+    )
+  );
+
+  const results: Array<{
+    email: string;
+    ok: boolean;
+    code?: string;
+    emailSent?: boolean;
+    error?: string;
+  }> = [];
+
+  for (const email of uniqueEmails) {
+    const res = await createInviteCode(createdBy, 1, email);
+    if (!res.ok) {
+      results.push({ email, ok: false, error: res.error });
+    } else {
+      results.push({
+        email,
+        ok: true,
+        code: res.invite.code,
+        emailSent: res.emailSent,
+        error: res.emailError,
+      });
+    }
+  }
+
+  return { results };
+}
+
 export async function redeemInviteCode(
   code: string,
   username: string,
   email?: string
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; expiresAt: string } | { ok: false; error: string }> {
   const clean = code.trim().toUpperCase();
   const cleanEmail = email?.trim().toLowerCase() ?? '';
+  const renewedExp = new Date(Date.now() + TWENTY_FOUR_HOURS_MS).toISOString();
+
   if (!clean) {
     return { ok: false, error: 'Informe um código de convite válido para criar sua conta.' };
   }
@@ -214,13 +339,19 @@ export async function redeemInviteCode(
     if (!row || !row.ok) {
       return { ok: false, error: String(row?.error_message ?? 'Código de convite inválido.') };
     }
-    return { ok: true };
+    const finalExp = row.expires_at ? String(row.expires_at) : renewedExp;
+    saveActiveTokenSession({ code: clean, email: cleanEmail, expiresAt: finalExp });
+    return { ok: true, expiresAt: finalExp };
   }
 
   const current = readLocalInvites();
   const target = current.find((i) => i.code === clean && i.active && i.usesCount < i.maxUses);
   if (!target) {
     return { ok: false, error: 'Código de convite inválido ou já utilizado.' };
+  }
+  if (new Date(target.expiresAt).getTime() <= Date.now()) {
+    saveLocalInvites(current.map((i) => (i.code === clean ? { ...i, active: false } : i)));
+    return { ok: false, error: 'Este token de convite expirou (limite de 24 horas).' };
   }
   if (target.allowedEmail && target.allowedEmail !== cleanEmail) {
     return { ok: false, error: 'Este código está vinculado a outro e-mail autorizado.' };
@@ -232,11 +363,13 @@ export async function redeemInviteCode(
           ...i,
           usesCount: i.usesCount + 1,
           active: i.usesCount + 1 < i.maxUses,
+          expiresAt: renewedExp,
         }
       : i
   );
   saveLocalInvites(next);
-  return { ok: true };
+  saveActiveTokenSession({ code: clean, email: cleanEmail, expiresAt: renewedExp });
+  return { ok: true, expiresAt: renewedExp };
 }
 
 export async function requestInviteAccess(
