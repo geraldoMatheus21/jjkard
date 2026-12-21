@@ -1,4 +1,4 @@
-import type { CharacterCard, BattleMode, CardSkill } from '../types/jjk';
+﻿import type { CharacterCard, BattleMode, CardSkill } from '../types/jjk';
 
 export interface ActionOutcome {
   damageDealt: number;
@@ -8,14 +8,41 @@ export interface ActionOutcome {
   updatedDefender: CharacterCard;
 }
 
+export function canTargetDefender(defender: CharacterCard): boolean {
+  return defender.currentHp > 0;
+}
+
 export function executeAttack(
   attacker: CharacterCard,
   defender: CharacterCard,
-  skill: CardSkill
+  skill: CardSkill,
+  rng: () => number = Math.random
 ): ActionOutcome {
   const logs: string[] = [];
   const currentAttacker: CharacterCard = { ...attacker };
   const currentDefender: CharacterCard = { ...defender };
+
+  if (currentAttacker.currentHp <= 0) {
+    logs.push(`${currentAttacker.name} está abatido e não pode agir.`);
+    return {
+      damageDealt: 0,
+      isKokusen: false,
+      logMessages: logs,
+      updatedAttacker: currentAttacker,
+      updatedDefender: currentDefender,
+    };
+  }
+
+  if (!canTargetDefender(currentDefender)) {
+    logs.push(`${currentDefender.name} já foi expurgado e não pode ser alvo.`);
+    return {
+      damageDealt: 0,
+      isKokusen: false,
+      logMessages: logs,
+      updatedAttacker: currentAttacker,
+      updatedDefender: currentDefender,
+    };
+  }
 
   if (currentAttacker.currentCe < skill.ceCost) {
     logs.push(`${currentAttacker.name} tentou usar ${skill.name}, mas não possui Energia Amaldiçoada suficiente!`);
@@ -24,7 +51,7 @@ export function executeAttack(
       isKokusen: false,
       logMessages: logs,
       updatedAttacker: currentAttacker,
-      updatedDefender: currentDefender
+      updatedDefender: currentDefender,
     };
   }
 
@@ -38,8 +65,7 @@ export function executeAttack(
 
   let isKokusen = false;
   if (skill.isKokusenEligible && currentAttacker.kokusenCooldownTurns === 0) {
-    const roll = Math.random();
-    if (roll <= 0.25) {
+    if (rng() <= 0.25) {
       isKokusen = true;
       baseDamage = Math.round(baseDamage * 2.5);
       currentAttacker.inTheZone = true;
@@ -61,7 +87,7 @@ export function executeAttack(
     isKokusen,
     logMessages: logs,
     updatedAttacker: currentAttacker,
-    updatedDefender: currentDefender
+    updatedDefender: currentDefender,
   };
 }
 
@@ -78,42 +104,42 @@ export function activateUtahimeRitual(
     return {
       success: false,
       message: 'Regra Quebrada: O Ritual de Utahime exige batalha em grupo (2v2) para canalização segura!',
-      updatedUtahime: utahime
+      updatedUtahime: utahime,
     };
   }
 
-  const alliesAlive = team.filter(c => c.id !== utahime.id && c.currentHp > 0);
+  const alliesAlive = team.filter((c) => c.id !== utahime.id && c.currentHp > 0);
   if (alliesAlive.length === 0) {
     return {
       success: false,
       message: 'Utahime não pode realizar seu ritual solo sem a proteção de um aliado vivo!',
-      updatedUtahime: utahime
+      updatedUtahime: utahime,
     };
   }
 
   const updatedUtahime: CharacterCard = {
     ...utahime,
     isChantingUtahime: true,
-    utahimeChantTurns: 1
+    utahimeChantTurns: 1,
   };
 
   return {
     success: true,
     message: 'Utahime começa o canto e dança ritualística para amplificar a CE da equipe (1/5 turnos)!',
-    updatedUtahime
+    updatedUtahime,
   };
 }
 
 export function checkChosoGriefAscension(team: CharacterCard[]): { updatedTeam: CharacterCard[]; logs: string[] } {
   const logs: string[] = [];
-  const choso = team.find(c => c.id === 'choso' && c.currentHp > 0);
+  const choso = team.find((c) => c.id === 'choso' && c.currentHp > 0);
 
   if (!choso) {
-    return { updatedTeam: team, logs };
+    return { updatedTeam: team.map((c) => ({ ...c })), logs };
   }
 
   const fallenBrothers = team.filter(
-    c => (c.id === 'eso' || c.id === 'kechizu') && c.currentHp === 0
+    (c) => (c.id === 'eso' || c.id === 'kechizu') && c.currentHp === 0
   );
 
   const targetBonus = fallenBrothers.length * 25;
@@ -121,26 +147,27 @@ export function checkChosoGriefAscension(team: CharacterCard[]): { updatedTeam: 
     const diff = targetBonus - choso.chosoBloodRageBonus;
     logs.push(`🩸 LUTO FRATERNAL: Sentindo a morte de seus irmãos, o sangue de Choso ferve! +${diff} de ATQ permanente!`);
 
-    const updatedTeam = team.map(c => {
+    const updatedTeam = team.map((c) => {
       if (c.id === 'choso') {
         return {
           ...c,
           chosoBloodRageBonus: targetBonus,
-          currentCe: Math.min(c.maxCe, c.currentCe + 30)
+          currentCe: Math.min(c.maxCe, c.currentCe + 30),
         };
       }
-      return c;
+      return { ...c };
     });
     return { updatedTeam, logs };
   }
 
-  return { updatedTeam: team, logs };
+  return { updatedTeam: team.map((c) => ({ ...c })), logs };
 }
 
 export function processTurnEnd(team: CharacterCard[]): { updatedTeam: CharacterCard[]; logs: string[] } {
   const logs: string[] = [];
+  let restoreTeamCe = false;
 
-  const updatedTeam = team.map(card => {
+  const stepped = team.map((card) => {
     const updated: CharacterCard = { ...card };
 
     if (updated.kokusenCooldownTurns > 0) {
@@ -158,6 +185,7 @@ export function processTurnEnd(team: CharacterCard[]): { updatedTeam: CharacterC
       if (updated.utahimeChantTurns >= 5) {
         updated.isChantingUtahime = false;
         updated.utahimeChantTurns = 0;
+        restoreTeamCe = true;
         logs.push(`🌟 RITUAL COMPLETO! Solo Proibido atinge 120% do potencial! A Energia Amaldiçoada do time é restaurada ao máximo!`);
       }
     }
@@ -168,6 +196,10 @@ export function processTurnEnd(team: CharacterCard[]): { updatedTeam: CharacterC
 
     return updated;
   });
+
+  const updatedTeam = restoreTeamCe
+    ? stepped.map((c) => (c.currentHp > 0 ? { ...c, currentCe: c.maxCe } : c))
+    : stepped;
 
   return { updatedTeam, logs };
 }
