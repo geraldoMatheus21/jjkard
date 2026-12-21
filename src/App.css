@@ -1,15 +1,17 @@
-.app-container {
+﻿.app-container {
   min-height: 100vh;
   padding: 24px;
 }
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
   border-bottom: 1px solid var(--color-border-subtle);
   padding-bottom: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .app-title {
@@ -26,7 +28,30 @@
 
 .app-header-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
+}
+
+.app-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.app-nav-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-panel);
+  color: var(--color-text-main);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.app-nav-btn.is-active {
+  border-color: var(--color-accent-blue);
+  background-color: var(--color-bg-card);
 }
 
 .app-btn-mode-1v1 {
@@ -37,7 +62,6 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: 600;
-  transition: opacity 0.2s;
 }
 
 .app-btn-mode-2v2 {
@@ -48,11 +72,6 @@
   border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: 600;
-  transition: opacity 0.2s;
-}
-
-.app-btn-mode-1v1:hover, .app-btn-mode-2v2:hover {
-  opacity: 0.9;
 }
 
 .app-btn-leave {
@@ -64,4 +83,3 @@
   cursor: pointer;
   font-weight: 600;
 }
-

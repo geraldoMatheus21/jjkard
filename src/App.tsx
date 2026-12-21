@@ -1,36 +1,79 @@
-import React, { useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import type { PlayerProfile, CharacterCard, BattleMode } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
+import { RosterPage } from './components/RosterPage';
 import { BattleArena } from './components/BattleArena';
+import { MatchHistoryPage, type MatchLogEntry } from './components/MatchHistoryPage';
 import './App.css';
+
+type ActiveTab = 'registration' | 'roster' | 'arena' | 'history';
+
+const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
+const HISTORY_KEY = 'JJK_CARD_RPG_MATCH_HISTORY';
 
 export const App: React.FC = () => {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('registration');
   const [battleMode, setBattleMode] = useState<BattleMode>('1v1');
   const [inBattle, setInBattle] = useState(false);
   const [playerTeam, setPlayerTeam] = useState<CharacterCard[]>([]);
   const [enemyTeam, setEnemyTeam] = useState<CharacterCard[]>([]);
+  const [history, setHistory] = useState<MatchLogEntry[]>([]);
+
+  useEffect(() => {
+    const savedHistory = localStorage.getItem(HISTORY_KEY);
+    if (savedHistory) {
+      try {
+        setHistory(JSON.parse(savedHistory));
+      } catch (err) {
+        console.error('Falha ao carregar histórico:', err);
+      }
+    }
+  }, []);
+
+  const persistProfile = (next: PlayerProfile) => {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
+    setProfile(next);
+  };
+
+  const handleToggleCharacter = (id: string) => {
+    if (!profile) return;
+    const maxSlots = battleMode === '1v1' ? 1 : 2;
+    const exists = profile.selectedTeamIds.includes(id);
+    const nextIds = exists
+      ? profile.selectedTeamIds.filter((item) => item !== id)
+      : profile.selectedTeamIds.length >= maxSlots
+        ? profile.selectedTeamIds
+        : [...profile.selectedTeamIds, id];
+
+    persistProfile({ ...profile, selectedTeamIds: nextIds });
+  };
 
   const startBattle = (mode: BattleMode) => {
     if (!profile) return;
     setBattleMode(mode);
 
     const teamCount = mode === '1v1' ? 1 : 2;
-    const pCards: CharacterCard[] = profile.selectedTeamIds.slice(0, teamCount).map(id => {
-      const found = INITIAL_ROSTER.find(c => c.id === id) || INITIAL_ROSTER[0];
-      return JSON.parse(JSON.stringify(found));
+    const baseIds = profile.selectedTeamIds.length > 0
+      ? profile.selectedTeamIds
+      : [INITIAL_ROSTER[0].id];
+
+    const pCards: CharacterCard[] = baseIds.slice(0, teamCount).map((id) => {
+      const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[0];
+      return structuredClone(found);
     });
 
     const enemyCandidates = mode === '1v1' ? ['mahito'] : ['choso', 'eso'];
-    const eCards: CharacterCard[] = enemyCandidates.map(id => {
-      const found = INITIAL_ROSTER.find(c => c.id === id) || INITIAL_ROSTER[2];
-      return JSON.parse(JSON.stringify(found));
+    const eCards: CharacterCard[] = enemyCandidates.map((id) => {
+      const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[2];
+      return structuredClone(found);
     });
 
     setPlayerTeam(pCards);
     setEnemyTeam(eCards);
     setInBattle(true);
+    setActiveTab('arena');
   };
 
   const handleBattleEnd = (winner: 'player' | 'enemy') => {
@@ -38,14 +81,37 @@ export const App: React.FC = () => {
     const updated: PlayerProfile = {
       ...profile,
       victories: winner === 'player' ? profile.victories + 1 : profile.victories,
-      defeats: winner === 'enemy' ? profile.defeats + 1 : profile.defeats
+      defeats: winner === 'enemy' ? profile.defeats + 1 : profile.defeats,
     };
-    localStorage.setItem('JJK_CARD_RPG_PLAYER_PROFILE', JSON.stringify(updated));
-    setProfile(updated);
+    persistProfile(updated);
+
+    const entry: MatchLogEntry = {
+      id: `match_${Date.now()}`,
+      mode: battleMode,
+      result: winner === 'player' ? 'WIN' : 'LOSS',
+      timestamp: new Date().toLocaleString('pt-BR'),
+    };
+    setHistory((prev) => {
+      const next = [entry, ...prev];
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const handleClearHistory = () => {
+    localStorage.removeItem(HISTORY_KEY);
+    setHistory([]);
   };
 
   if (!profile) {
-    return <PlayerRegistration onProfileReady={setProfile} />;
+    return (
+      <PlayerRegistration
+        onProfileReady={(p) => {
+          setProfile(p);
+          setActiveTab('roster');
+        }}
+      />
+    );
   }
 
   return (
@@ -64,21 +130,82 @@ export const App: React.FC = () => {
               <button onClick={() => startBattle('2v2')} className="app-btn-mode-2v2">Entrar 2v2</button>
             </>
           ) : (
-            <button onClick={() => setInBattle(false)} className="app-btn-leave">Abandonar Cortina</button>
+            <button
+              onClick={() => {
+                setInBattle(false);
+                setActiveTab('roster');
+              }}
+              className="app-btn-leave"
+            >
+              Abandonar Cortina
+            </button>
           )}
         </div>
       </header>
 
+      <nav className="app-nav">
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'registration' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('registration')}
+        >
+          Cadastro
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'roster' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('roster')}
+        >
+          Elenco ({profile.selectedTeamIds.length}/{battleMode === '1v1' ? 1 : 2})
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'arena' ? 'is-active' : ''}`}
+          disabled={!inBattle}
+          onClick={() => setActiveTab('arena')}
+        >
+          Arena
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'history' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('history')}
+        >
+          Histórico ({history.length})
+        </button>
+      </nav>
+
       <main>
-        {inBattle ? (
+        {activeTab === 'registration' && (
+          <PlayerRegistration
+            onProfileReady={(p) => {
+              setProfile(p);
+              setActiveTab('roster');
+            }}
+          />
+        )}
+        {activeTab === 'roster' && (
+          <RosterPage
+            selectedIds={profile.selectedTeamIds}
+            maxSlots={battleMode === '1v1' ? 1 : 2}
+            onToggleCharacter={handleToggleCharacter}
+            onProceedToArena={() => startBattle(battleMode)}
+          />
+        )}
+        {activeTab === 'arena' && inBattle && (
           <BattleArena
             battleMode={battleMode}
             playerInitialTeam={playerTeam}
             enemyInitialTeam={enemyTeam}
             onBattleEnd={handleBattleEnd}
           />
-        ) : (
-          <PlayerRegistration onProfileReady={setProfile} />
+        )}
+        {activeTab === 'history' && (
+          <MatchHistoryPage
+            profile={profile}
+            entries={history}
+            onClearHistory={handleClearHistory}
+          />
         )}
       </main>
     </div>
