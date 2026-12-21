@@ -54,6 +54,7 @@ type ActiveTab =
   | 'join-room'
   | 'lobby'
   | 'decks'
+  | 'itens'
   | 'arena'
   | 'history'
   | 'about'
@@ -64,7 +65,17 @@ interface FrozenMatchTeams {
   enemy: CharacterCard[];
 }
 
-export function App() {
+export 
+const attachOwnerItems = <T extends { id?: string; name?: string; card?: { id?: string; name?: string }; items?: unknown[] }>(
+  entries: T[]
+): T[] =>
+  entries.map((entry) => {
+    const ownerId = entry.card?.id ?? entry.id ?? '';
+    const carried = getItemsForOwner(ownerId);
+    return carried.length > 0 ? { ...entry, items: carried } : entry;
+  });
+
+function App() {
   void getItemsForOwner;
   const isAdmin = (candidate: PlayerProfile) =>
     candidate.role === 'admin' ||
@@ -256,8 +267,8 @@ export function App() {
 
   const startBattle = (mode: BattleMode) => {
     const teamSize = mode === '1v1' ? 1 : mode === '2v2' ? 2 : 5;
-    const frozenPlayer = dealRandomDecks(INITIAL_ROSTER, teamSize);
-    const frozenEnemy = dealRandomDecks(INITIAL_ROSTER, teamSize);
+    const frozenPlayer = attachOwnerItems(dealRandomDecks(INITIAL_ROSTER, teamSize));
+    const frozenEnemy = attachOwnerItems(dealRandomDecks(INITIAL_ROSTER, teamSize));
 
     setBattleMode(mode);
     setMatchTeams({ player: frozenPlayer, enemy: frozenEnemy });
@@ -310,8 +321,8 @@ export function App() {
 
   const teamSize = battleMode === '1v1' ? 1 : battleMode === '2v2' ? 2 : 5;
   const activeTeams = matchTeams ?? {
-    player: dealRandomDecks(INITIAL_ROSTER, teamSize),
-    enemy: dealRandomDecks(INITIAL_ROSTER, teamSize),
+    player: attachOwnerItems(dealRandomDecks(INITIAL_ROSTER, teamSize)),
+    enemy: attachOwnerItems(dealRandomDecks(INITIAL_ROSTER, teamSize)),
   };
 
   return (
@@ -429,7 +440,7 @@ export function App() {
           />
         )}
 
-        {effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
+        {effectiveTab === 'itens' ? <ItemsTab items={ITEM_CARDS} /> : effectiveTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
 
         {effectiveTab === 'arena' && (
           <>
