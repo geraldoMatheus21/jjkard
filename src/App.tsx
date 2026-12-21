@@ -2,6 +2,7 @@
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
+import { InviteGeneratorCard } from './components/InviteGeneratorCard';
 import {
   AboutScreen,
   CreateRoomScreen,
@@ -308,20 +309,25 @@ export function App() {
       </nav>
 
       {effectiveTab === 'home' && (
-        <HomeScreen
-          profile={profile}
-          activeRoom={activeRoom}
-          roomsCount={rooms.length}
-          onGoCreateRoom={() => setActiveTab('create-room')}
-          onGoJoinRoom={() => {
-            void fetchRoomsRemoteFirst().then(setRooms);
-            setActiveTab('join-room');
-          }}
-          onGoDecks={() => setActiveTab('decks')}
-          onGoAbout={() => setActiveTab('about')}
-          onOpenLobby={() => setActiveTab('lobby')}
-          onLogout={handleLogout}
-        />
+        <>
+          <HomeScreen
+            profile={profile}
+            activeRoom={activeRoom}
+            roomsCount={rooms.length}
+            onGoCreateRoom={() => setActiveTab('create-room')}
+            onGoJoinRoom={() => {
+              void fetchRoomsRemoteFirst().then(setRooms);
+              setActiveTab('join-room');
+            }}
+            onGoDecks={() => setActiveTab('decks')}
+            onGoAbout={() => setActiveTab('about')}
+            onOpenLobby={() => setActiveTab('lobby')}
+            onLogout={handleLogout}
+          />
+          {['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+            profile.username.toLowerCase().includes(tag)
+          ) && <InviteGeneratorCard creatorUsername={profile.username} />}
+        </>
       )}
 
       {effectiveTab === 'create-room' && (
