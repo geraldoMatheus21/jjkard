@@ -291,8 +291,6 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
           ? 'Infus?o EA: ON'
           : 'Infus?o EA: OFF (f?sico)';
     void infusionTag;
-    const infusionTag = ceInfusionEnabled && activeAttacker.maxCe > 0 ? 'Infus?o EA: ON' : 'Infus?o EA: OFF (f?sico)';
-    void infusionTag;
     const canUseCe = skillCeEnabled && activeAttacker.maxCe > 0;
     const isBasicOrMartial =
       (skill.ceCost ?? 0) <= 1 ||
