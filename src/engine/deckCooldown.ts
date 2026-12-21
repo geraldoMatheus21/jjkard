@@ -35,7 +35,7 @@ export function buildCharacterDeckSheet(
   team: 'player' | 'enemy',
   cooldowns: CooldownMap
 ): CharacterDeckSheet {
-  const bundle = buildDeckFromTeam([character]);
+  const deckCards: DeckActionCard[] = buildDeckFromTeam([character]);
   const charCooldowns = cooldowns[character.id] ?? {};
 
   const mapCard = (card: DeckActionCard, slotType: 'technique' | 'equipment'): DeckCardWithCooldown => {
@@ -49,10 +49,10 @@ export function buildCharacterDeckSheet(
     };
   };
 
-  const equipmentCards = bundle.cards.filter(
+  const equipmentCards = deckCards.filter(
     (c) => (c.heal ?? 0) > 0 || /manto|arma|ferramenta|equip/i.test(`${c.name} ${c.description}`)
   );
-  const techniqueCards = bundle.cards.filter((c) => !equipmentCards.some((eq) => eq.id === c.id));
+  const techniqueCards = deckCards.filter((c) => !equipmentCards.some((eq) => eq.id === c.id));
 
   return {
     characterId: character.id,
@@ -63,7 +63,9 @@ export function buildCharacterDeckSheet(
     maxHp: character.maxHp,
     ce: character.currentCe,
     maxCe: character.maxCe,
-    techniques: (techniqueCards.length > 0 ? techniqueCards : bundle.cards).map((c) => mapCard(c, 'technique')),
+    techniques: (techniqueCards.length > 0 ? techniqueCards : deckCards).map((c) =>
+      mapCard(c, 'technique')
+    ),
     equipment: equipmentCards.map((c) => mapCard(c, 'equipment')),
   };
 }
