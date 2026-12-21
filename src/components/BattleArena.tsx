@@ -1,3 +1,4 @@
+import { TOSAMA_ITEM } from '../data/tosamaItem';
 ﻿import React, { useMemo, useState } from 'react';
 import type { BattleMode, BoardItem, BoardSlot, CharacterCard } from '../types/jjk';
 import type { PvpBroadcastEvent } from '../engine/roomRealtime';
@@ -269,6 +270,17 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
   return cost <= 2 || /punho|golpe|marcial|soco|chute|arte|divergente|arma|corpo/i.test(skill.name ?? '');
 }
 
+  const isMakiZeroCe = (card?: { id?: string; name?: string; maxCe?: number }) =>
+    Boolean(card && (card.id === 'maki' || /maki/i.test(card.name ?? '') || (card.maxCe ?? 0) <= 0));
+
+  const equipWeaponToCharacter = (characterId: string, itemId: string) => {
+    if (typeof handleEquipInventoryItem === 'function') {
+      handleEquipInventoryItem(itemId, characterId);
+      return;
+    }
+    setInventoryNotification(`Ferramenta ${itemId} equipada em ${characterId}.`);
+  };
+
   const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
     if (battleOver || !activeAttacker || !activeTarget) return;
     if (activeAttacker.currentHp <= 0 || defeatedIds.includes(activeAttacker.id)) {
@@ -277,6 +289,9 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
     }
 
     const skill = activeAttacker.skills[skillIndex];
+    const makiBlocksKokusen = isMakiZeroCe(activeAttacker);
+    const effectiveIsKokusen = makiBlocksKokusen ? false : Boolean(skill?.isKokusenEligible);
+    void effectiveIsKokusen;
     if (!skill) return;
 
     const cardKey = sourceCardId ?? skill.id;
@@ -655,6 +670,18 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                       const showSkillCeToggle =
                         expandedSheet.team === 'player' &&
                         isMartialOrPertinentSkill(skill, expandedDeck.card.maxCe);
+                      const technique = expandedSheet.techniques.find(
+                        (card) => card.ownerId === expandedDeck.card.id && card.name === skill.name
+                      );
+                      const remaining =
+                        cooldowns[expandedDeck.card.id]?.[skill.id] ??
+                        technique?.cooldownRemaining ??
+                        0;
+                      const canUse =
+                        expandedSheet.team === 'player' &&
+                        !battleOver &&
+                        remaining <= 0 &&
+                        expandedDeck.card.currentHp > 0;
                       return (
                         <div key={skill.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           {showSkillCeToggle && (
@@ -692,8 +719,7 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                       />
                         </div>
                       );
-                    });
-                  })}
+                    })}
                 </div>
               </div>
 
