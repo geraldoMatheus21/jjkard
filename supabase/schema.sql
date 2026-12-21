@@ -157,3 +157,93 @@ begin
     alter publication supabase_realtime add table public.game_rooms;
   end if;
 end $$;
+
+create table if not exists public.invite_codes (
+  code text primary key,
+  created_by text not null,
+  max_uses integer not null default 1 check (max_uses > 0),
+  uses_count integer not null default 0 check (uses_count >= 0),
+  active boolean not null default true,
+  used_by jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+alter table public.invite_codes enable row level security;
+
+drop policy if exists "invites_select_anon" on public.invite_codes;
+create policy "invites_select_anon" on public.invite_codes
+  for select using (true);
+
+create or replace function public.create_invite_code_rpc(
+  p_code text,
+  p_created_by text,
+  p_max_uses integer default 1
+)
+returns table (
+  code text,
+  created_by text,
+  max_uses integer,
+  uses_count integer,
+  active boolean,
+  created_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_clean text := upper(trim(p_code));
+begin
+  insert into public.invite_codes (code, created_by, max_uses)
+  values (v_clean, p_created_by, greatest(1, coalesce(p_max_uses, 1)))
+  returning
+    invite_codes.code,
+    invite_codes.created_by,
+    invite_codes.max_uses,
+    invite_codes.uses_count,
+    invite_codes.active,
+    invite_codes.created_at;
+end;
+$$;
+
+create or replace function public.redeem_invite_code_rpc(
+  p_code text,
+  p_username text
+)
+returns table (
+  ok boolean,
+  error_message text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_clean text := upper(trim(p_code));
+  v_inv public.invite_codes%rowtype;
+begin
+  select * into v_inv
+  from public.invite_codes
+  where invite_codes.code = v_clean
+  for update;
+
+  if not found or not v_inv.active then
+    return query select false, 'Código de convite inválido ou revogado.';
+    return;
+  end if;
+
+  if v_inv.uses_count >= v_inv.max_uses then
+    return query select false, 'Este código de convite já atingiu o limite de usos.';
+    return;
+  end if;
+
+  update public.invite_codes
+  set
+    uses_count = v_inv.uses_count + 1,
+    used_by = v_inv.used_by || to_jsonb(p_username),
+    active = (v_inv.uses_count + 1) < v_inv.max_uses
+  where invite_codes.code = v_clean;
+
+  return query select true, null::text;
+end;
+$$;
