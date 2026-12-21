@@ -37,6 +37,8 @@ export interface CharacterCard {
   attack: number;
   defense: number;
   control: number;
+  specialDefense: number;
+  usesCeMitigation: boolean;
   skills: CardSkill[];
   inTheZone: boolean;
   kokusenCooldownTurns: number;
@@ -54,4 +56,5 @@ export interface PlayerProfile {
   defeats: number;
   selectedTeamIds: string[];
 }
+
 
