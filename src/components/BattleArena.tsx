@@ -93,6 +93,10 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const [turn, setTurn] = useState(1);
   const [ceInfusionEnabled, setCeInfusionEnabled] = useState(true);
   const [skillCeOverrides, setSkillCeOverrides] = useState<Record<string, boolean>>({});
+  const toggleSkillCeOverride = (attackerId: string, skillId: string) => {
+    const key = `${attackerId}:${skillId}`;
+    setSkillCeOverrides((prev) => ({ ...prev, [key]: !(prev[key] ?? ceInfusionEnabled) }));
+  };
   const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedPlayerTeam, slotCap));
   const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedEnemyTeam, slotCap));
   const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>
