@@ -130,7 +130,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const playerTeam = useMemo(() => extractLivingCards(playerSlots), [playerSlots]);
   const enemyTeam = useMemo(() => extractLivingCards(enemySlots), [enemySlots]);
 
-  const activeAttacker = playerTeam[selectedAttackerIndex] ?? playerTeam[0] ?? null;
+  const focusedPlayerCard =
+    expandedDeck?.team === 'player'
+      ? playerTeam.find((c) => c.id === expandedDeck.card.id) ?? null
+      : null;
+  const activeAttacker = focusedPlayerCard ?? playerTeam[selectedAttackerIndex] ?? playerTeam[0] ?? null;
   const activeTarget = enemyTeam[selectedTargetIndex] ?? enemyTeam[0] ?? null;
 
   const hasEmptyPlayerSlot = useMemo(
@@ -595,7 +599,16 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                     borderColor: '#3b82f6',
                     cursor: card ? 'pointer' : 'default',
                   }}
-                  onClick={() => card && setExpandedDeck({ team: 'player', card })}
+                  onClick={() => {
+                    if (!card) return;
+                    const idx = playerTeam.findIndex((c) => c.id === card.id);
+                    if (idx !== -1) setSelectedAttackerIndex(idx);
+                    setExpandedDeck((prev) =>
+                      prev?.team === 'player' && prev.card.id === card.id
+                        ? null
+                        : { team: 'player', card }
+                    );
+                  }}
                 >
                   <div className="arena-slot-header">
                     <span>Espaço {slot.index + 1}</span>
@@ -641,7 +654,11 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
                     borderColor: '#ef4444',
                     cursor: card ? 'pointer' : 'default',
                   }}
-                  onClick={() => card && setExpandedDeck({ team: 'enemy', card })}
+                  onClick={() => {
+                    if (!card) return;
+                    const idx = enemyTeam.findIndex((c) => c.id === card.id);
+                    if (idx !== -1) setSelectedTargetIndex(idx);
+                  }}
                 >
                   <div className="arena-slot-header">
                     <span>Espaço {slot.index + 1}</span>
