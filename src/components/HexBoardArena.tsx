@@ -20,6 +20,7 @@ interface HexBoardArenaProps {
   roster: CharacterCard[];
   playerDeck?: CharacterCard[];
   enemyDeck?: CharacterCard[];
+  onAttackTarget?: (attackerId: string, targetId: string, range: number) => void;
 }
 
 function hexPoints(cx: number, cy: number, radius: number): string {
@@ -31,7 +32,12 @@ function hexPoints(cx: number, cy: number, radius: number): string {
   }).join(' ');
 }
 
-export const HexBoardArena: React.FC<HexBoardArenaProps> = ({ roster, onAttackTarget }) => {
+export const HexBoardArena: React.FC<HexBoardArenaProps> = ({
+  roster,
+  playerDeck,
+  enemyDeck,
+  onAttackTarget,
+}) => {
   const [mode, setMode] = useState<ArenaMode>('culling-game');
   const [playerCount, setPlayerCount] = useState<number>(6);
   const [combatants, setCombatants] = useState<HexCombatant[]>(() =>
