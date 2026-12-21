@@ -1,3 +1,5 @@
+import { DeckItemCircle } from './ItemsTab';
+import { getItemsForOwner } from '../data/itemCards';
 import React, { useMemo, useState } from 'react';
 import type { CharacterCard } from '../types/jjk';
 import { buildAllRosterDeckBundles } from '../engine/deckBuilder';
@@ -121,6 +123,17 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({
 
             <h3>Habilidades ({selectedCharacter.skills.length})</h3>
             <div className="decks-skills-grid">
+              {(() => {
+                const deckItems = getItemsForOwner(selectedCharacter.id);
+                if (!deckItems.length) return null;
+                return (
+                  <div className="deck-items-strip" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                    {deckItems.map((it) => (
+                      <DeckItemCircle key={it.id} item={it} />
+                    ))}
+                  </div>
+                );
+              })()}
               {selectedCharacter.skills.map((skill) => (
                 <JjkCard
                   key={skill.id}
