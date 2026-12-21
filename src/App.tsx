@@ -1,192 +1,194 @@
-﻿import React, { useState } from 'react';
-import type { PlayerProfile, CharacterCard, BattleMode } from './types/jjk';
+﻿import { useState } from 'react';
+import type { BattleMode, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
-import { modeSlotCap } from './engine/battleRules';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { RosterPage } from './components/RosterPage';
 import { RoomLobby } from './components/RoomLobby';
 import { DecksInspector } from './components/DecksInspector';
 import { BattleArena } from './components/BattleArena';
-import { MatchHistoryPage, type MatchLogEntry } from './components/MatchHistoryPage';
+import {
+  AboutScreen,
+  CreateRoomScreen,
+  HomeScreen,
+  JoinRoomScreen,
+} from './components/PortalScreens';
+import {
+  createGameRoom,
+  joinGameRoom,
+  loadRooms,
+  type GameRoom,
+} from './engine/roomStore';
+import { dealRandomDecks } from './engine/deckBuilder';
+import { modeSlotCap } from './engine/battleRules';
 import './App.css';
 
-type ActiveTab = 'registration' | 'lobby' | 'roster' | 'decks' | 'arena' | 'history';
+type ActiveTab =
+  | 'home'
+  | 'create-room'
+  | 'join-room'
+  | 'lobby'
+  | 'roster'
+  | 'decks'
+  | 'arena'
+  | 'history'
+  | 'about';
 
+interface MatchHistoryEntry {
+  id: string;
+  date: string;
+  mode: BattleMode;
+  roomName: string;
+  winner: 'player' | 'enemy';
+}
+
+const HISTORY_KEY_PREFIX = 'jjk_card_rpg_history_';
 const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
-const HISTORY_KEY_PREFIX = 'JJK_CARD_RPG_MATCH_HISTORY_';
 
-function loadProfileHistory(profileId: string): MatchLogEntry[] {
-  const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${profileId}`);
-  if (!raw) return [];
+function readInitialProfile(): PlayerProfile | null {
   try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as MatchLogEntry[]) : [];
+    const raw = localStorage.getItem(PROFILE_KEY);
+    return raw ? (JSON.parse(raw) as PlayerProfile) : null;
+  } catch {
+    return null;
+  }
+}
+
+function readProfileHistory(profileId: string): MatchHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${profileId}`);
+    return raw ? (JSON.parse(raw) as MatchHistoryEntry[]) : [];
   } catch {
     return [];
   }
 }
 
-export const App: React.FC = () => {
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('registration');
-  const [battleMode, setBattleMode] = useState<BattleMode>('1v1');
+export function App() {
+  const [profile, setProfile] = useState<PlayerProfile | null>(() => readInitialProfile());
+  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
+  const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
+  const [activeRoom, setActiveRoom] = useState<GameRoom | null>(null);
+  const [battleMode, setBattleMode] = useState<BattleMode>('5v5');
   const [inBattle, setInBattle] = useState(false);
-  const [playerTeam, setPlayerTeam] = useState<CharacterCard[]>([]);
-  const [enemyTeam, setEnemyTeam] = useState<CharacterCard[]>([]);
-  const [history, setHistory] = useState<MatchLogEntry[]>([]);
+  const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
+    const initial = readInitialProfile();
+    return initial ? readProfileHistory(initial.id) : [];
+  });
 
-  const persistProfile = (next: PlayerProfile) => {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
-    setProfile(next);
+  if (!profile) {
+    return (
+      <main className="app-shell">
+        <PlayerRegistration
+          onProfileReady={(p) => {
+            setProfile(p);
+            setHistory(readProfileHistory(p.id));
+            setActiveTab('home');
+          }}
+        />
+      </main>
+    );
+  }
+
+  const handleLogout = () => {
+    setInBattle(false);
+    setActiveRoom(null);
+    setProfile(null);
+    setActiveTab('home');
   };
 
-  const handleProfileReady = (nextProfile: PlayerProfile) => {
-    persistProfile(nextProfile);
-    setHistory(loadProfileHistory(nextProfile.id));
+  const handleCreateRoom = (input: { name: string; mode: BattleMode; password: string }) => {
+    const res = createGameRoom({
+      ...input,
+      ownerUsername: profile.username,
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    setRooms(res.rooms);
+    setActiveRoom(res.room);
+    setBattleMode(res.room.mode);
     setActiveTab('lobby');
+    return { ok: true };
+  };
+
+  const handleJoinRoom = (roomId: string, password: string) => {
+    const res = joinGameRoom(roomId, password, profile.username);
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+    setRooms(res.rooms);
+    setActiveRoom(res.room);
+    setBattleMode(res.room.mode);
+    setActiveTab('lobby');
+    return { ok: true };
   };
 
   const handleSelectRoomMode = (mode: BattleMode) => {
     setBattleMode(mode);
-    if (!profile) return;
-    const cap = modeSlotCap(mode);
-    if (profile.selectedTeamIds.length > cap) {
-      persistProfile({
-        ...profile,
-        selectedTeamIds: profile.selectedTeamIds.slice(0, cap),
-      });
+    if (activeRoom) {
+      setActiveRoom({ ...activeRoom, mode });
     }
   };
 
-  const handleToggleCharacter = (id: string) => {
-    if (!profile) return;
-    const maxSlots = modeSlotCap(battleMode);
-    const exists = profile.selectedTeamIds.includes(id);
-    const nextIds = exists
-      ? profile.selectedTeamIds.filter((item) => item !== id)
-      : profile.selectedTeamIds.length >= maxSlots
-        ? profile.selectedTeamIds
-        : [...profile.selectedTeamIds, id];
-
-    persistProfile({ ...profile, selectedTeamIds: nextIds });
-  };
-
   const startBattle = (mode: BattleMode) => {
-    if (!profile) return;
     setBattleMode(mode);
-
-    const teamCount = modeSlotCap(mode);
-    const baseIds = profile.selectedTeamIds.length > 0
-      ? profile.selectedTeamIds
-      : [INITIAL_ROSTER[0].id];
-
-    const pCards: CharacterCard[] = baseIds.slice(0, teamCount).map((id) => {
-      const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[0];
-      return structuredClone(found);
-    });
-
-    const enemyCandidates =
-      mode === '1v1'
-        ? ['mahito']
-        : mode === '2v2'
-          ? ['choso', 'eso']
-          : ['mahito', 'choso', 'eso', 'kechizu', 'hanami'];
-
-    const eCards: CharacterCard[] = enemyCandidates.map((id) => {
-      const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[2];
-      return structuredClone(found);
-    });
-
-    setPlayerTeam(pCards);
-    setEnemyTeam(eCards);
     setInBattle(true);
     setActiveTab('arena');
   };
 
   const handleBattleEnd = (winner: 'player' | 'enemy') => {
-    if (!profile) return;
-    const updated: PlayerProfile = {
+    const updatedProfile: PlayerProfile = {
       ...profile,
-      victories: winner === 'player' ? profile.victories + 1 : profile.victories,
-      defeats: winner === 'enemy' ? profile.defeats + 1 : profile.defeats,
+      victories: profile.victories + (winner === 'player' ? 1 : 0),
+      defeats: profile.defeats + (winner === 'enemy' ? 1 : 0),
     };
-    persistProfile(updated);
+    setProfile(updatedProfile);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(updatedProfile));
 
-    const entry: MatchLogEntry = {
-      id: `match_${Date.now()}`,
+    const entry: MatchHistoryEntry = {
+      id: `match-${Date.now()}`,
+      date: new Date().toLocaleString('pt-BR'),
       mode: battleMode,
-      result: winner === 'player' ? 'WIN' : 'LOSS',
-      timestamp: new Date().toLocaleString('pt-BR'),
+      roomName: activeRoom?.name ?? 'Partida Rápida',
+      winner,
     };
-    setHistory((prev) => {
-      const next = [entry, ...prev];
-      localStorage.setItem(`${HISTORY_KEY_PREFIX}${profile.id}`, JSON.stringify(next));
-      return next;
-    });
+    const nextHistory = [entry, ...history];
+    setHistory(nextHistory);
+    localStorage.setItem(`${HISTORY_KEY_PREFIX}${profile.id}`, JSON.stringify(nextHistory));
   };
 
-  const handleClearHistory = () => {
-    if (profile) {
-      localStorage.removeItem(`${HISTORY_KEY_PREFIX}${profile.id}`);
-    }
-    setHistory([]);
-  };
+  const cap = modeSlotCap(battleMode);
+  const manualTeam = profile.selectedTeamIds
+    .map((id) => INITIAL_ROSTER.find((c) => c.id === id))
+    .filter((c): c is (typeof INITIAL_ROSTER)[number] => Boolean(c));
 
-  if (!profile) {
-    return (
-      <PlayerRegistration
-        roster={INITIAL_ROSTER}
-        onProfileReady={handleProfileReady}
-      />
-    );
-  }
-
-  const slotCap = modeSlotCap(battleMode);
+  const playerTeam =
+    manualTeam.length > 0 ? manualTeam : dealRandomDecks(INITIAL_ROSTER, cap);
+  const enemyTeam = dealRandomDecks(INITIAL_ROSTER, cap);
 
   return (
-    <div className="app-container">
-      <header className="app-header">
-        <div>
-          <h1 className="app-title">Jujutsu Kaisen Card RPG — Arena</h1>
-          <p className="app-profile-info">
-            Jogador: <strong>{profile.username}</strong> | Vitórias: {profile.victories} | Derrotas: {profile.defeats}
-          </p>
-        </div>
-        <div className="app-header-actions">
-          {!inBattle ? (
-            <>
-              <label className="app-profile-info" htmlFor="room-mode-select">
-                Modo da sala:
-              </label>
-              <select
-                id="room-mode-select"
-                className="arena-enemy-select"
-                value={battleMode}
-                onChange={(e) => handleSelectRoomMode(e.target.value as BattleMode)}
-              >
-                <option value="1v1">1v1</option>
-                <option value="2v2">2v2</option>
-                <option value="5v5">5v5</option>
-              </select>
-              <button onClick={() => startBattle(battleMode)} className="app-btn-mode-1v1">
-                Abrir {battleMode}
-              </button>
-            </>
-          ) : (
-            <button
-              onClick={() => {
-                setInBattle(false);
-                setActiveTab('lobby');
-              }}
-              className="app-btn-leave"
-            >
-              Abandonar Cortina
-            </button>
-          )}
-        </div>
-      </header>
-
-      <nav className="app-nav">
+    <main className="app-shell">
+      <nav className="app-navbar">
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'home' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('home')}
+        >
+          Início
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'create-room' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('create-room')}
+        >
+          Criar Sala
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'join-room' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('join-room')}
+        >
+          Entrar em Sala
+        </button>
         <button
           type="button"
           className={`app-nav-btn ${activeTab === 'lobby' ? 'is-active' : ''}`}
@@ -196,87 +198,126 @@ export const App: React.FC = () => {
         </button>
         <button
           type="button"
-          className={`app-nav-btn ${activeTab === 'registration' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('registration')}
+          className={`app-nav-btn ${activeTab === 'decks' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('decks')}
         >
-          Cadastro
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${activeTab === 'roster' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('roster')}
-        >
-          Elenco ({profile.selectedTeamIds.length}/{slotCap})
-        </button>
-        <button
-          type="button"
-          className={`app-nav-btn ${activeTab === 'arena' ? 'is-active' : ''}`}
-          disabled={!inBattle}
-          onClick={() => setActiveTab('arena')}
-        >
-          Arena
+          Decks
         </button>
         <button
           type="button"
           className={`app-nav-btn ${activeTab === 'history' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('history')}
         >
-          Histórico ({history.length})
+          Histórico
+        </button>
+        <button
+          type="button"
+          className={`app-nav-btn ${activeTab === 'about' ? 'is-active' : ''}`}
+          onClick={() => setActiveTab('about')}
+        >
+          Sobre
+        </button>
+        <button
+          type="button"
+          className="app-nav-btn"
+          onClick={handleLogout}
+        >
+          Logout
         </button>
       </nav>
 
-      <main>
-        {activeTab === 'registration' && (
-          <PlayerRegistration
-            roster={INITIAL_ROSTER}
-            initialProfile={profile}
-            onProfileReady={handleProfileReady}
-          />
-        )}
-        {activeTab === 'lobby' && (
-          <RoomLobby
-            profile={profile}
-            roster={INITIAL_ROSTER}
-            battleMode={battleMode}
-            onSelectMode={handleSelectRoomMode}
-            onOpenRoster={() => setActiveTab('roster')}
-            onEnterMatch={() => startBattle(battleMode)}
-            onSwitchAccount={() => {
-              setInBattle(false);
-              setProfile(null);
-              setHistory([]);
-              setActiveTab('registration');
-            }}
-          />
-        )}
-        {activeTab === 'roster' && (
-          <RosterPage
-            selectedIds={profile.selectedTeamIds}
-            maxSlots={slotCap}
-            onToggleCharacter={handleToggleCharacter}
-            onProceedToArena={() => startBattle(battleMode)}
-          />
-        )}
-        {activeTab === 'arena' && inBattle && (
-          <BattleArena
-            battleMode={battleMode}
-            playerInitialTeam={playerTeam}
-            enemyInitialTeam={enemyTeam}
-            onBattleEnd={handleBattleEnd}
-          />
-        )}
-        {activeTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
-        {activeTab === 'history' && (
-          <MatchHistoryPage
-            profile={profile}
-            entries={history}
-            onClearHistory={handleClearHistory}
-          />
-        )}
-      </main>
-    </div>
+      {activeTab === 'home' && (
+        <HomeScreen
+          profile={profile}
+          activeRoom={activeRoom}
+          roomsCount={rooms.length}
+          onGoCreateRoom={() => setActiveTab('create-room')}
+          onGoJoinRoom={() => setActiveTab('join-room')}
+          onGoDecks={() => setActiveTab('decks')}
+          onGoAbout={() => setActiveTab('about')}
+          onOpenLobby={() => setActiveTab('lobby')}
+          onLogout={handleLogout}
+        />
+      )}
+
+      {activeTab === 'create-room' && (
+        <CreateRoomScreen
+          onCreateRoom={handleCreateRoom}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'join-room' && (
+        <JoinRoomScreen
+          rooms={rooms}
+          onJoinRoom={handleJoinRoom}
+          onBackHome={() => setActiveTab('home')}
+        />
+      )}
+
+      {activeTab === 'lobby' && (
+        <RoomLobby
+          profile={profile}
+          roster={INITIAL_ROSTER}
+          battleMode={battleMode}
+          onSelectMode={handleSelectRoomMode}
+          onOpenRoster={() => setActiveTab('roster')}
+          onEnterMatch={() => startBattle(battleMode)}
+          onSwitchAccount={handleLogout}
+        />
+      )}
+
+      {activeTab === 'roster' && (
+        <RosterPage
+  selectedIds={profile.selectedTeamIds}
+  maxSlots={cap}
+  onToggleCharacter={(id) => {
+    const exists = profile.selectedTeamIds.includes(id);
+    const nextIds = exists
+      ? profile.selectedTeamIds.filter((item) => item !== id)
+      : profile.selectedTeamIds.length < cap
+        ? [...profile.selectedTeamIds, id]
+        : profile.selectedTeamIds;
+    const nextProfile = { ...profile, selectedTeamIds: nextIds };
+    setProfile(nextProfile);
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+  }}
+  onProceedToArena={() => startBattle(battleMode)}
+/>
+      )}
+
+      {activeTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
+
+      {activeTab === 'arena' && (
+        <BattleArena
+          key={`${battleMode}-${activeRoom?.id ?? 'quick'}-${inBattle}`}
+          battleMode={battleMode}
+          playerInitialTeam={playerTeam}
+          enemyInitialTeam={enemyTeam}
+          onBattleEnd={handleBattleEnd}
+        />
+      )}
+
+      {activeTab === 'history' && (
+        <section className="portal-card">
+          <h2>Histórico de Partidas ({history.length})</h2>
+          {history.length === 0 ? (
+            <p className="portal-muted">Nenhuma partida registrada ainda para {profile.username}.</p>
+          ) : (
+            <ul className="portal-about-list">
+              {history.map((item) => (
+                <li key={item.id}>
+                  <strong>{item.winner === 'player' ? 'Vitória' : 'Derrota'}</strong> · {item.roomName} ({item.mode}) — {item.date}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {activeTab === 'about' && <AboutScreen onBackHome={() => setActiveTab('home')} />}
+    </main>
   );
-};
+}
 
 export default App;
-
