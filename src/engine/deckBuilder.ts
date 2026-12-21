@@ -76,14 +76,15 @@ export function buildAllRosterDeckBundles(roster: CharacterCard[]): PlayerDeckBu
 
 export function dealRandomDecks(
   roster: CharacterCard[],
-  count: number,
-  roll: number = Math.random()
+  count: number
 ): CharacterCard[] {
-  const pool = roster.map((c) => structuredClone(c));
+  const pool = roster.map((card) => structuredClone(card));
+
   for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(((roll * (i + 1) * 9301 + 49297) % 233280) / 233280 * (i + 1));
+    const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
+
   return pool.slice(0, Math.min(count, pool.length));
 }
 
@@ -206,8 +207,12 @@ export function drawFromDeck(
   };
 }
 
-export function consumeCardFromHand(state: DeckState, cardId: string): DeckState {
-  const index = state.hand.findIndex((c) => c.id === cardId);
+export function consumeCardFromHand(state: DeckState, cardIdOrIndex: string): DeckState {
+  const numericIdx = Number(cardIdOrIndex);
+  const index =
+    Number.isInteger(numericIdx) && numericIdx >= 0 && numericIdx < state.hand.length
+      ? numericIdx
+      : state.hand.findIndex((c) => c.id === cardIdOrIndex);
   if (index === -1) return state;
 
   const [playedCard] = state.hand.splice(index, 1);

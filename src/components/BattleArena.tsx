@@ -270,6 +270,76 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     appendLogs([ritual.message]);
   };
 
+
+  const handleUseEquippedItem = (item: BoardItem) => {
+    if (battleOver || !activeAttacker || activeAttacker.currentHp <= 0) return;
+    const itemCdKey = `item__${item.id}`;
+    const currentCd = cooldowns[activeAttacker.id]?.[itemCdKey] ?? 0;
+    if (currentCd > 0) {
+      appendLogs([`? ${item.name} est? em recarga (${currentCd} turno(s) restante(s)).`]);
+      return;
+    }
+
+    const roundLogs: string[] = [];
+    const nextPlayerTeam = playerTeam.map((c) => {
+      if (c.id !== activeAttacker.id) return c;
+      if (item.slotType === 'consumable') {
+        return { ...c, currentCe: Math.min(c.maxCe, c.currentCe + 25) };
+      }
+      if (item.slotType === 'talisman') {
+        return { ...c, control: c.control + 1 };
+      }
+      return { ...c, defense: c.defense + 2, currentHp: Math.min(c.maxHp, c.currentHp + 15) };
+    });
+
+    roundLogs.push(`?? ${activeAttacker.name} ativou o item ${item.name}: ${item.effectSummary}`);
+
+    let nextCooldowns = setCardCooldown(cooldowns, activeAttacker.id, itemCdKey, 1);
+    let nextPlayerSlots = syncTeamIntoSlots(playerSlots, nextPlayerTeam, turn);
+    let nextEnemySlots = enemySlots;
+
+    const livingEnemies = extractLivingCards(nextEnemySlots);
+    const livingPlayers = extractLivingCards(nextPlayerSlots);
+    const aiAction = pickAiAction(livingEnemies, livingPlayers);
+    if (aiAction && aiAction.skill && aiAction.target && aiAction.actor.currentHp > 0) {
+      const aiAttack = executeAttack(aiAction.actor, aiAction.target, aiAction.skill);
+      roundLogs.push(...aiAttack.logMessages);
+      const updatedEnemies = livingEnemies.map((c) =>
+        c.id === aiAttack.updatedAttacker.id ? aiAttack.updatedAttacker : c
+      );
+      const updatedPlayers = livingPlayers.map((c) =>
+        c.id === aiAttack.updatedDefender.id ? aiAttack.updatedDefender : c
+      );
+      nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, updatedPlayers, turn);
+      nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, updatedEnemies, turn);
+      registerDefeatedFromSlots(nextPlayerSlots, nextEnemySlots);
+    }
+
+    const playerTurnEnd = processTurnEnd(extractLivingCards(nextPlayerSlots));
+    const enemyTurnEnd = processTurnEnd(extractLivingCards(nextEnemySlots));
+    roundLogs.push(...playerTurnEnd.logs, ...enemyTurnEnd.logs);
+
+    nextPlayerSlots = syncTeamIntoSlots(nextPlayerSlots, playerTurnEnd.updatedTeam, turn);
+    nextEnemySlots = syncTeamIntoSlots(nextEnemySlots, enemyTurnEnd.updatedTeam, turn);
+    nextCooldowns = tickCooldowns(nextCooldowns);
+
+    const nextTurn = turn + 1;
+    const nextInventory = grantAlternatingItem(inventory, nextTurn);
+    if (nextInventory.length > inventory.length) {
+      const granted = nextInventory[nextInventory.length - 1];
+      roundLogs.push(`?? Turno ${nextTurn}: novo item recebido no invent?rio -> ${granted.name}.`);
+      if (!selectedItemId) setSelectedItemId(granted.id);
+    }
+
+    setCooldowns(nextCooldowns);
+    setPlayerSlots(nextPlayerSlots);
+    setEnemySlots(nextEnemySlots);
+    setInventory(nextInventory);
+    setTurn(nextTurn);
+    appendLogs(roundLogs);
+    evaluateOutcome(nextPlayerSlots, nextEnemySlots);
+  };
+
   const handleUseSkill = (skillIndex: number, sourceCardId?: string) => {
     if (battleOver || !activeAttacker || !activeTarget) return;
     if (activeAttacker.currentHp <= 0 || defeatedIds.includes(activeAttacker.id)) {
@@ -281,7 +351,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (!skill) return;
 
     const cardKey = sourceCardId ?? skill.id;
-    const currentCd = cooldowns[activeAttacker.id]?.[cardKey] ?? 0;
+    const currentCd = Math.max(cooldowns[activeAttacker.id]?.[cardKey] ?? 0, cooldowns[activeAttacker.id]?.[skill.id] ?? 0);
     if (currentCd > 0) {
       appendLogs([`⏳ ${skill.name} está em recarga (${currentCd} turno(s) restante(s)).`]);
       return;
@@ -738,6 +808,81 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
             </button>
           )}
         </div>
+
+
+        {activeAttacker && (
+          <section className="arena-hand-panel" style={{ marginBottom: 14 }}>
+            <div className="arena-hand-header">
+              <h3>
+                Todas as Habilidades & Itens de {activeAttacker.name} ({activeAttacker.skills.length} t?cnicas ? {activeAttacker.equippedItems.length} itens)
+              </h3>
+              <div className="arena-hand-stats">
+                <span>EA: {activeAttacker.currentCe}/{activeAttacker.maxCe}</span>
+              </div>
+            </div>
+            <div className="arena-hand-grid">
+              {activeAttacker.skills.map((skill, idx) => {
+                const fullCardId = `${activeAttacker.id}__${skill.id}`;
+                const cd = Math.max(
+                  cooldowns[activeAttacker.id]?.[skill.id] ?? 0,
+                  cooldowns[activeAttacker.id]?.[fullCardId] ?? 0
+                );
+                const canCast =
+                  !battleOver &&
+                  activeAttacker.currentHp > 0 &&
+                  activeAttacker.currentCe >= skill.ceCost &&
+                  cd === 0;
+
+                return (
+                  <div key={skill.id} className="arena-hand-card-wrap">
+                    <JjkCard
+                      title={skill.name}
+                      categoryLabel={cd > 0 ? `CD ${cd}T` : skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
+                      mainBadgeValue={skill.ceCost}
+                      subBadgeTop={skill.damage}
+                      subBadgeBottom={skill.heal ?? 0}
+                      description={skill.description}
+                      footerCode={`EA ${skill.ceCost} | DMG ${skill.damage}${cd > 0 ? ` | CD ${cd}T` : ' | PRONTA'}`}
+                      accentColor={skill.isKokusenEligible ? '#38bdf8' : '#3b82f6'}
+                      imageUrl={skill.imageUrl ?? activeAttacker.imageUrl}
+                      artInitials={skill.name.slice(0, 2).toUpperCase()}
+                      artSubtitle={activeAttacker.name}
+                      disabled={!canCast}
+                      onClick={() => handleUseSkill(idx, skill.id)}
+                    />
+                  </div>
+                );
+              })}
+
+              {activeAttacker.equippedItems.map((item) => {
+                const itemCdKey = `item__${item.id}`;
+                const cd = cooldowns[activeAttacker.id]?.[itemCdKey] ?? 0;
+                const canUseItem = !battleOver && activeAttacker.currentHp > 0 && cd === 0;
+
+                return (
+                  <div key={item.id} className="arena-hand-card-wrap">
+                    <JjkCard
+                      title={item.name}
+                      categoryLabel={cd > 0 ? `CD ${cd}T` : 'ITEM'}
+                      mainBadgeValue="ITEM"
+                      subBadgeTop={item.slotType}
+                      subBadgeBottom={cd > 0 ? `${cd}T` : 'USAR'}
+                      pipsCount={1}
+                      description={item.effectSummary}
+                      footerCode={`${activeAttacker.name} ? ${cd > 0 ? `RECARGA ${cd}T` : 'PRONTA'}`}
+                      accentColor="#facc15"
+                      imageUrl={item.imageUrl}
+                      artInitials={item.name.slice(0, 2).toUpperCase()}
+                      artSubtitle={activeAttacker.name}
+                      disabled={!canUseItem}
+                      onClick={() => handleUseEquippedItem(item)}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <section className="arena-hand-panel">
           <div className="arena-hand-header">
