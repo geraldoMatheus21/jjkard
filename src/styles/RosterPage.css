@@ -1,0 +1,61 @@
+﻿.roster-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.roster-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.roster-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roster-filter-btn {
+  padding: 8px 14px;
+  border: 1px solid var(--border, #3a3f4b);
+  background: var(--surface, #17191f);
+  color: var(--text, #f3f4f6);
+  cursor: pointer;
+}
+
+.roster-filter-btn--active {
+  border-color: var(--accent, #e11d48);
+  background: var(--surface-elevated, #242833);
+}
+
+.roster-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.roster-card {
+  border: 1px solid var(--border, #3a3f4b);
+  background: var(--surface, #17191f);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.roster-card__meta {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.roster-card__action {
+  margin-top: auto;
+  padding: 8px 12px;
+  border: 1px solid var(--border, #3a3f4b);
+  background: var(--surface-elevated, #242833);
+  color: var(--text, #f3f4f6);
+  cursor: pointer;
+}
