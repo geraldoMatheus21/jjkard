@@ -22,15 +22,22 @@ export const App: React.FC = () => {
   const [history, setHistory] = useState<MatchLogEntry[]>([]);
 
   useEffect(() => {
-    const savedHistory = localStorage.getItem(HISTORY_KEY);
+    if (!profile) {
+      setHistory([]);
+      return;
+    }
+    const key = `${HISTORY_KEY_PREFIX}${profile.id}`;
+    const savedHistory = localStorage.getItem(key);
     if (savedHistory) {
       try {
         setHistory(JSON.parse(savedHistory));
       } catch (err) {
         console.error('Falha ao carregar histórico:', err);
       }
+    } else {
+      setHistory([]);
     }
-  }, []);
+  }, [profile]);
 
   const persistProfile = (next: PlayerProfile) => {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
@@ -93,13 +100,15 @@ export const App: React.FC = () => {
     };
     setHistory((prev) => {
       const next = [entry, ...prev];
-      if (profile) {\n        localStorage.setItem(${HISTORY_KEY_PREFIX}, JSON.stringify(next));\n      }
+      localStorage.setItem(`${HISTORY_KEY_PREFIX}${profile.id}`, JSON.stringify(next));
       return next;
     });
   };
 
   const handleClearHistory = () => {
-    localStorage.removeItem(HISTORY_KEY);
+    if (profile) {
+      localStorage.removeItem(`${HISTORY_KEY_PREFIX}${profile.id}`);
+    }
     setHistory([]);
   };
 
@@ -213,5 +222,3 @@ export const App: React.FC = () => {
 };
 
 export default App;
-
-
