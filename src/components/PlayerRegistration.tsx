@@ -1,255 +1,244 @@
-import { fileToAvatarDataUrl } from '../utils/imageStorage';
-
-const loadSavedProfileSafe = () => {
-  try {
-    const raw = localStorage.getItem('jjk_profile') || localStorage.getItem('jjk-card-rpg:profile');
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
- import React, { useState } from 'react';
-import type { CharacterCard, PlayerProfile } from '../types/jjk';
-import { INITIAL_ROSTER } from '../data/roster';
-import './PlayerRegistration.css';
+﻿import React, { useState } from 'react';
+import type { PlayerProfile } from '../types/jjk';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { readLocalProfile, syncPlayerProfile } from '../engine/profileStore';
+import { redeemInviteCode } from '../engine/inviteStore';
 
 interface PlayerRegistrationProps {
-  roster?: CharacterCard[];
-  initialProfile?: PlayerProfile | null;
   onProfileReady: (profile: PlayerProfile) => void;
 }
 
-const PROFILES_LIST_KEY = 'JJK_CARD_RPG_PROFILES_LIST';
-const ACTIVE_PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
+export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfileReady }) => {
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [username, setUsername] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
-function loadSavedProfiles(): PlayerProfile[] {
-  try {
-    const rawList = localStorage.getItem(PROFILES_LIST_KEY);
-    if (rawList) {
-      const parsed = JSON.parse(rawList);
-      if (Array.isArray(parsed)) return parsed as PlayerProfile[];
-    }
-    const singleRaw = localStorage.getItem(ACTIVE_PROFILE_KEY);
-    if (singleRaw) {
-      const single = JSON.parse(singleRaw) as PlayerProfile;
-      return single?.id ? [single] : [];
-    }
-  } catch {
-    return [];
-  }
-  return [];
-}
-
-function saveProfilesList(profiles: PlayerProfile[], active: PlayerProfile) {
-  localStorage.setItem(PROFILES_LIST_KEY, JSON.stringify(profiles));
-  localStorage.setItem(ACTIVE_PROFILE_KEY, JSON.stringify(active));
-}
-
-export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
-  roster = INITIAL_ROSTER,
-  initialProfile = null,
-  onProfileReady,
-}) => {
-  const [savedProfiles, setSavedProfiles] = useState<PlayerProfile[]>(() => loadSavedProfiles());
-  const [avatarUrl, setAvatarUrl] = useState<string>(() => loadSavedProfileSafe()?.avatarUrl ?? '');
-  const [profileAccent, setProfileAccent] = useState<string>(() => loadSavedProfileSafe()?.profileAccent ?? '#7c9cff');
-  const [mode, setMode] = useState<'login' | 'create'>(() =>
-    loadSavedProfiles().length > 0 && !initialProfile ? 'login' : 'create'
-  );
-
-  const [username, setUsername] = useState(() => initialProfile?.username ?? '');
-  const [selectedIds, setSelectedIds] = useState<string[]>(
-    () => initialProfile?.selectedTeamIds ?? roster.slice(0, 3).map((c) => c.id)
-  );
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const toggleCharacter = (id: string) => {
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((item) => item !== id);
-      if (prev.length >= 5) return prev;
-      return [...prev, id];
-    });
-  };
-
-  const handleQuickLogin = (profile: PlayerProfile) => {
-    saveProfilesList(savedProfiles, profile);
-    onProfileReady(profile);
-  };
-
-  const handleDeleteProfile = (id: string) => {
-    const filtered = savedProfiles.filter((p) => p.id !== id);
-    setSavedProfiles(filtered);
-    localStorage.setItem(PROFILES_LIST_KEY, JSON.stringify(filtered));
-    if (filtered.length === 0) {
-      localStorage.removeItem(ACTIVE_PROFILE_KEY);
-      setMode('create');
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmed = username.trim();
-    if (trimmed.length < 2) {
-      setErrorMsg('Informe um nome de feiticeiro com pelo menos 2 letras.');
+    setError(null);
+    setInfo(null);
+
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPass = password.trim();
+    const cleanUser = username.trim() || cleanEmail.split('@')[0] || 'Feiticeiro';
+
+    if (!cleanEmail.includes('@')) {
+      setError('Informe um e-mail válido.');
+      return;
+    }
+    if (cleanPass.length < 6) {
+      setError('A senha precisa ter pelo menos 6 caracteres.');
       return;
     }
 
-    const existing = savedProfiles.find(
-      (p) => p.username.toLowerCase() === trimmed.toLowerCase()
-    );
+    if (mode === 'signup') {
+      if (cleanUser.length < 3) {
+        setError('Escolha um apelido com pelo menos 3 caracteres.');
+        return;
+      }
+      const inviteRes = await redeemInviteCode(inviteCode, cleanUser);
+      if (!inviteRes.ok) {
+        setError(inviteRes.error);
+        return;
+      }
+    }
 
-    const profile: PlayerProfile = existing
-      ? {
-          ...existing,
-          username: trimmed,
-          selectedTeamIds: selectedIds.length > 0 ? selectedIds : existing.selectedTeamIds,
+    if (!isSupabaseConfigured || !supabase) {
+      const local = readLocalProfile();
+      const fallbackProfile: PlayerProfile = local ?? {
+        id: `local-${cleanEmail}`,
+        username: cleanUser,
+        selectedTeamIds: [],
+        selectedDeckCardIds: [],
+        victories: 0,
+        defeats: 0,
+      };
+      const synced = await syncPlayerProfile(fallbackProfile);
+      onProfileReady(synced);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (mode === 'signup') {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password: cleanPass,
+          options: { data: { username: cleanUser } },
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          return;
         }
-      : {
-          id: `sorcerer-${Date.now()}`,
-          username: trimmed,
-          createdAt: new Date().toISOString(),
-          selectedTeamIds: selectedIds.length > 0 ? selectedIds : [roster[0].id],
-          victories: 0,
-          defeats: 0,
-        };
 
-    const nextList = existing
-      ? savedProfiles.map((p) => (p.id === existing.id ? profile : p))
-      : [profile, ...savedProfiles];
+        if (!data.session && data.user) {
+          setInfo('Convite validado e conta criada! Confirme o e-mail para entrar.');
+          setMode('login');
+          return;
+        }
 
-    setSavedProfiles(nextList);
-    saveProfilesList(nextList, profile);
-    setErrorMsg('');
-    onProfileReady(profile);
-  };
-  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const compressed = await fileToAvatarDataUrl(file);
-    setAvatarUrl(compressed);
+        if (data.user) {
+          const synced = await syncPlayerProfile({
+            id: data.user.id,
+            username: cleanUser,
+            selectedTeamIds: [],
+            selectedDeckCardIds: [],
+            victories: 0,
+            defeats: 0,
+          });
+          onProfileReady(synced);
+        }
+      } else {
+        const { data, error: signInError } = await supabase.auth.signInWithPassword({
+          email: cleanEmail,
+          password: cleanPass,
+        });
+
+        if (signInError || !data.user) {
+          setError(signInError?.message ?? 'E-mail ou senha inválidos.');
+          return;
+        }
+
+        const { data: existing } = await supabase
+          .from('player_profiles')
+          .select('id, username, selected_team_ids, selected_deck_card_ids, victories, defeats')
+          .eq('id', data.user.id)
+          .maybeSingle();
+
+        const metaUsername =
+          typeof data.user.user_metadata?.username === 'string'
+            ? data.user.user_metadata.username
+            : cleanUser;
+
+        const baseProfile: PlayerProfile = existing
+          ? {
+              id: String(existing.id),
+              username: String(existing.username),
+              selectedTeamIds: Array.isArray(existing.selected_team_ids)
+                ? (existing.selected_team_ids as string[])
+                : [],
+              selectedDeckCardIds: Array.isArray(existing.selected_deck_card_ids)
+                ? (existing.selected_deck_card_ids as string[])
+                : [],
+              victories: Number(existing.victories ?? 0),
+              defeats: Number(existing.defeats ?? 0),
+            }
+          : {
+              id: data.user.id,
+              username: metaUsername,
+              selectedTeamIds: [],
+              selectedDeckCardIds: [],
+              victories: 0,
+              defeats: 0,
+            };
+
+        const synced = await syncPlayerProfile(baseProfile);
+        onProfileReady(synced);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <section className="auth-root">
-      <header className="auth-header">
+    <section className="portal-card" style={{ maxWidth: 440, margin: '32px auto' }}>
+      <header className="portal-header">
         <div>
-          <h2>Portal da Escola Técnica Jujutsu</h2>
-          <p className="auth-subtitle">
-            Entre com um feiticeiro salvo ou registre uma nova ficha para acessar o Lobby.
+          <span className="portal-eyebrow">JJK CARD RPG · BETA FECHADO</span>
+          <h2>{mode === 'login' ? 'Entrar com E-mail' : 'Criar Conta com Convite'}</h2>
+          <p className="portal-muted">
+            {mode === 'login'
+              ? 'Use seu e-mail cadastrado para acessar o tabuleiro.'
+              : 'Insira o código de convite recebido para liberar seu cadastro.'}
           </p>
-        </div>
-
-        <div className="auth-mode-switch">
-          <button
-            type="button"
-            className={`auth-tab-btn ${mode === 'login' ? 'is-active' : ''}`}
-            disabled={savedProfiles.length === 0}
-            onClick={() => setMode('login')}
-          >
-            Entrar ({savedProfiles.length})
-          </button>
-          <button
-            type="button"
-            className={`auth-tab-btn ${mode === 'create' ? 'is-active' : ''}`}
-            onClick={() => setMode('create')}
-          >
-            {initialProfile ? 'Editar Ficha' : 'Novo Feiticeiro'}
-          </button>
         </div>
       </header>
 
-      {mode === 'login' && savedProfiles.length > 0 ? (
-        <div className="auth-profiles-grid">
-          {savedProfiles.map((p) => (
-            <div key={p.id} className="auth-profile-card">
-              <div>
-                <strong>{p.username}</strong>
-                <p className="auth-profile-meta">
-                  {p.victories}V / {p.defeats}D · {p.selectedTeamIds.length} carta(s) no deck
-                </p>
-              </div>
-              <div className="auth-profile-actions">
-                <button
-                  type="button"
-                  className="auth-primary-btn"
-                  onClick={() => handleQuickLogin(p)}
-                >
-                  Entrar no Lobby
-                </button>
-                <button
-                  type="button"
-                  className="auth-danger-btn"
-                  onClick={() => handleDeleteProfile(p.id)}
-                >
-                  Excluir
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <label className="auth-label">
-            Nome do Feiticeiro
-            <input
-              type="text"
-              className="auth-input"
-              placeholder="Ex.: Bené Tk, Megumi, Nanami..."
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button
+          type="button"
+          className={`portal-btn ${mode === 'login' ? 'portal-btn--primary' : ''}`}
+          onClick={() => {
+            setMode('login');
+            setError(null);
+          }}
+        >
+          Já tenho conta
+        </button>
+        <button
+          type="button"
+          className={`portal-btn ${mode === 'signup' ? 'portal-btn--primary' : ''}`}
+          onClick={() => {
+            setMode('signup');
+            setError(null);
+          }}
+        >
+          Tenho um convite
+        </button>
+      </div>
 
-          <div className="auth-team-picker">
-            <span className="auth-label">
-              Equipe inicial (até 5 cartas para o modo 5v5 · selecionadas: {selectedIds.length}/5)
-            </span>
-            <div className="auth-cards-grid">
-              {roster.map((card) => {
-                const active = selectedIds.includes(card.id);
-                return (
-                  <button
-                    key={card.id}
-                    type="button"
-                    className={`auth-card-pill ${active ? 'is-selected' : ''}`}
-                    onClick={() => toggleCharacter(card.id)}
-                  >
-                    <strong>{card.name}</strong>
-                    <small>
-                      Grau {card.grade} · {card.usesCeMitigation ? `EA ${card.maxCe}` : `Def. Esp. ${card.specialDefense}`}
-                    </small>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+      <form className="portal-form" onSubmit={handleSubmit}>
+        {mode === 'signup' && (
+          <>
+            <label>
+              Código de Convite
+              <input
+                type="text"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                placeholder="Ex.: JJK-7K9M-2P4X"
+                required
+              />
+            </label>
 
-          {errorMsg && <p className="auth-error">{errorMsg}</p>}
+            <label>
+              Apelido no Jogo
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Ex.: Bené Tk"
+                required
+              />
+            </label>
+          </>
+        )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '10px 0' }}>
-          <label style={{ fontSize: '0.88rem', fontWeight: 600 }}>
-            Foto de Perfil (opcional)
-            <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: 'block', marginTop: 4 }} />
-          </label>
-          {avatarUrl && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <img src={avatarUrl} alt="Pr?via do avatar" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${profileAccent}` }} />
-              <button type="button" onClick={() => setAvatarUrl('')}>Remover foto</button>
-            </div>
-          )}
-          <label style={{ fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            Cor da moldura:
-            <input type="color" value={profileAccent} onChange={(e) => setProfileAccent(e.target.value)} />
-          </label>
-        </div>
-        <button type="submit" className="auth-primary-btn">
-            Salvar e Ir para o Lobby
-          </button>
-        </form>
-      )}
+        <label>
+          E-mail
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="voce@email.com"
+            required
+          />
+        </label>
+
+        <label>
+          Senha
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Mínimo de 6 caracteres"
+            required
+          />
+        </label>
+
+        {error && <p className="portal-error">{error}</p>}
+        {info && <p style={{ color: '#7ed957', margin: 0, fontSize: '0.9rem' }}>{info}</p>}
+
+        <button type="submit" className="portal-btn portal-btn--primary" disabled={loading}>
+          {loading ? 'Validando...' : mode === 'login' ? 'Entrar' : 'Validar Convite e Criar Conta'}
+        </button>
+      </form>
     </section>
   );
 };
-
-export default PlayerRegistration;
-
