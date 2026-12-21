@@ -41,6 +41,9 @@ const BattleArena = lazy(() => import('./components/BattleArena'));
 const HexBoardArena = lazy(() =>
   import('./components/HexBoardArena').then((module) => ({ default: module.HexBoardArena }))
 );
+const TazosSheet = lazy(() =>
+  import('./components/TazosSheet').then((module) => ({ default: module.TazosSheet }))
+);
 
 type ActiveTab =
   | 'home'
