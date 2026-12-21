@@ -4,11 +4,12 @@ import { INITIAL_ROSTER } from './data/roster';
 import { modeSlotCap } from './engine/battleRules';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { RosterPage } from './components/RosterPage';
+import { RoomLobby } from './components/RoomLobby';
 import { BattleArena } from './components/BattleArena';
 import { MatchHistoryPage, type MatchLogEntry } from './components/MatchHistoryPage';
 import './App.css';
 
-type ActiveTab = 'registration' | 'roster' | 'arena' | 'history';
+type ActiveTab = 'registration' | 'lobby' | 'roster' | 'arena' | 'history';
 
 const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
 const HISTORY_KEY_PREFIX = 'JJK_CARD_RPG_MATCH_HISTORY_';
@@ -126,7 +127,7 @@ export const App: React.FC = () => {
           } else {
             setHistory([]);
           }
-          setActiveTab('roster');
+          setActiveTab('lobby');
         }}
       />
     );
@@ -167,7 +168,7 @@ export const App: React.FC = () => {
             <button
               onClick={() => {
                 setInBattle(false);
-                setActiveTab('roster');
+                setActiveTab('lobby');
               }}
               className="app-btn-leave"
             >
@@ -214,7 +215,21 @@ export const App: React.FC = () => {
           <PlayerRegistration
             onProfileReady={(p) => {
               setProfile(p);
-              setActiveTab('roster');
+              setActiveTab('lobby');
+            }}
+          />
+        )}
+        {activeTab === 'lobby' && (
+          <RoomLobby
+            profile={profile}
+            roster={INITIAL_ROSTER}
+            battleMode={battleMode}
+            onSelectMode={handleSelectRoomMode}
+            onOpenRoster={() => setActiveTab('roster')}
+            onEnterMatch={() => startBattle(battleMode)}
+            onSwitchAccount={() => {
+              setInBattle(false);
+              setProfile(null);
             }}
           />
         )}
@@ -247,4 +262,5 @@ export const App: React.FC = () => {
 };
 
 export default App;
+
 
