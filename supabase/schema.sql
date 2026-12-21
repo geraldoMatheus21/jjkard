@@ -10,6 +10,22 @@ create table if not exists public.player_profiles (
   updated_at timestamptz not null default now()
 );
 
+alter table public.player_profiles
+  add column if not exists role text not null default 'player';
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'player_profiles_role_check'
+      and conrelid = 'public.player_profiles'::regclass
+  ) then
+    alter table public.player_profiles
+      add constraint player_profiles_role_check check (role in ('player', 'admin'));
+  end if;
+end $$;
+
 create table if not exists public.game_rooms (
   id text primary key,
   name text not null,
@@ -74,8 +90,19 @@ alter table public.invite_codes enable row level security;
 alter table public.invite_requests enable row level security;
 
 drop policy if exists "profiles_all_anon" on public.player_profiles;
-create policy "profiles_all_anon" on public.player_profiles
-  for all using (true) with check (true);
+
+drop policy if exists "profiles_select_own" on public.player_profiles;
+create policy "profiles_select_own" on public.player_profiles
+  for select using (auth.uid()::text = id);
+
+drop policy if exists "profiles_insert_own" on public.player_profiles;
+create policy "profiles_insert_own" on public.player_profiles
+  for insert with check (auth.uid()::text = id);
+
+drop policy if exists "profiles_update_own" on public.player_profiles;
+create policy "profiles_update_own" on public.player_profiles
+  for update using (auth.uid()::text = id)
+  with check (auth.uid()::text = id);
 
 drop policy if exists "rooms_select_anon" on public.game_rooms;
 create policy "rooms_select_anon" on public.game_rooms
@@ -108,6 +135,48 @@ create policy "invite_requests_insert_anon" on public.invite_requests
 drop policy if exists "invite_requests_update_anon" on public.invite_requests;
 create policy "invite_requests_update_anon" on public.invite_requests
   for update using (true) with check (true);
+
+create or replace function public.prevent_profile_role_change()
+returns trigger
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if auth.uid() is not null and new.role is distinct from old.role then
+    raise exception 'Papel administrativo só pode ser alterado por SQL administrativo.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists prevent_profile_role_change on public.player_profiles;
+create trigger prevent_profile_role_change
+before update of role on public.player_profiles
+for each row execute function public.prevent_profile_role_change();
+
+-- Após criar admin@jjkcards.com em Authentication > Users, execute este bloco
+-- (ou ajuste o e-mail para a conta administrativa real).
+insert into public.player_profiles (
+  id,
+  username,
+  role,
+  selected_team_ids,
+  selected_deck_card_ids,
+  victories,
+  defeats
+)
+select
+  u.id::text,
+  coalesce(nullif(trim(u.raw_user_meta_data->>'username'), ''), 'Administrador'),
+  'admin',
+  '[]'::jsonb,
+  '[]'::jsonb,
+  0,
+  0
+from auth.users u
+where lower(u.email) = 'admin@jjkcards.com'
+on conflict (id) do update set role = 'admin';
 
 create or replace function public.create_game_room_rpc(
   p_id text,

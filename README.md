@@ -42,6 +42,15 @@ O painel **Painel ADM** é exibido apenas para perfis administradores. Ele possu
 - **Aprovação de contas**: solicitações pendentes, aprovadas e recusadas
 - **Convites**: geração em lote e reenvio de códigos de 24 horas
 
+### Cadastro do administrador no Supabase
+
+1. Crie a conta em **Authentication > Users** (por exemplo, `admin@jjkcards.com`).
+2. Execute `supabase/schema.sql`.
+3. Confirme a promoção da conta pelo bloco SQL do arquivo, que procura esse e-mail em `auth.users` e define `role = 'admin'`.
+4. Para outro e-mail administrativo, altere o e-mail no bloco SQL e execute novamente.
+
+O papel administrativo vem de `public.player_profiles.role`. Selecionar **ADM** na tela de login não concede privilégio; o frontend valida o papel retornado pelo Supabase. Não envie senhas ou o papel administrativo pelo código do navegador.
+
 ## Scripts
 
 - `npm run dev` — inicia o servidor de desenvolvimento

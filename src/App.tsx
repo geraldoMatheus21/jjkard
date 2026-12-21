@@ -3,6 +3,7 @@ import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { AdminSaasPanel } from './components/AdminSaasPanel';
+import { isSupabaseConfigured } from './lib/supabase';
 import { renewActiveTokenIfNeeded, saveActiveTokenSession } from './engine/inviteStore';
 import {
   AboutScreen,
@@ -60,6 +61,12 @@ interface FrozenMatchTeams {
 }
 
 export function App() {
+  const isAdmin = (candidate: PlayerProfile) =>
+    candidate.role === 'admin' ||
+    (!isSupabaseConfigured &&
+      ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
+        candidate.username.toLowerCase().includes(tag)
+      ));
   const [profile, setProfile] = useState<PlayerProfile | null>(() => readLocalProfile());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
@@ -312,10 +319,7 @@ export function App() {
         >
           Sobre
         </button>
-        {(profile.role === 'admin' ||
-          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
-            profile.username.toLowerCase().includes(tag)
-          )) && (
+        {isAdmin(profile) && (
           <button
             type="button"
             className={`app-nav-btn ${effectiveTab === 'admin' ? 'is-active' : ''}`}
@@ -352,11 +356,9 @@ export function App() {
         </>
       )}
 
-      {effectiveTab === 'admin' &&
-        (profile.role === 'admin' ||
-          ['ben? tk', 'bene tk', 'geraldo'].some((tag) =>
-            profile.username.toLowerCase().includes(tag)
-          )) && <AdminSaasPanel adminUsername={profile.username} />}
+      {effectiveTab === 'admin' && isAdmin(profile) && (
+        <AdminSaasPanel adminUsername={profile.username} />
+      )}
 
       {effectiveTab === 'create-room' && (
         <CreateRoomScreen

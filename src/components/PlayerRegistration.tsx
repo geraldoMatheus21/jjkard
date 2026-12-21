@@ -190,9 +190,18 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
 
       const { data: existing } = await supabase
         .from('player_profiles')
-        .select('id, username, selected_team_ids, selected_deck_card_ids, victories, defeats')
+        .select('id, username, role, selected_team_ids, selected_deck_card_ids, victories, defeats')
         .eq('id', data.user.id)
         .maybeSingle();
+
+      const authenticatedRole: 'player' | 'admin' =
+        existing?.role === 'admin' ? 'admin' : 'player';
+
+      if (loginRole === 'admin' && authenticatedRole !== 'admin') {
+        await supabase.auth.signOut();
+        setError('Esta conta não possui permissão administrativa.');
+        return;
+      }
 
       const metaUsername =
         typeof data.user.user_metadata?.username === 'string'
@@ -203,7 +212,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         ? {
             id: String(existing.id),
             username: String(existing.username),
-            role: loginRole,
+            role: authenticatedRole,
             selectedTeamIds: Array.isArray(existing.selected_team_ids)
               ? (existing.selected_team_ids as string[])
               : [],
@@ -216,7 +225,7 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({ onProfil
         : {
             id: data.user.id,
             username: metaUsername,
-            role: loginRole,
+            role: authenticatedRole,
             selectedTeamIds: [],
             selectedDeckCardIds: [],
             victories: 0,
