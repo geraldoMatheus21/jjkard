@@ -91,6 +91,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   );
 
   const [turn, setTurn] = useState(1);
+  const [ceInfusionEnabled, setCeInfusionEnabled] = useState(true);
   const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedPlayerTeam, slotCap));
   const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(normalizedEnemyTeam, slotCap));
   const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>

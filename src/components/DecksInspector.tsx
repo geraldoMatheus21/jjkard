@@ -10,7 +10,11 @@ interface DecksInspectorProps {
   roster: CharacterCard[];
 }
 
-export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
+export const DecksInspector: React.FC<DecksInspectorProps> = ({
+  const [tazoViewIds, setTazoViewIds] = React.useState<Record<string, boolean>>({});
+  const [expandedDeckId, setExpandedDeckId] = React.useState<string | null>(null);
+  const toggleTazoCard = (id: string) =>
+    setTazoViewIds((prev) => ({ ...prev, [id]: !prev[id] })); roster }) => {
   const normalizedRoster = useMemo(
     () => roster.map((character) => ensureUniversalCombatLoadout(character)),
     [roster]
@@ -23,6 +27,8 @@ export const DecksInspector: React.FC<DecksInspectorProps> = ({ roster }) => {
 
   return (
     <section className="decks-inspector-root">
+      <style>{"\n.deck-tazo-coin {\n  width: 112px;\n  height: 112px;\n  border-radius: 999px;\n  overflow: hidden;\n  border: 2px solid rgba(239, 68, 68, 0.75);\n  background: radial-gradient(circle at 30% 30%, #27272a, #09090b);\n  display: grid;\n  place-items: center;\n  cursor: pointer;\n  transition: transform 180ms ease, box-shadow 180ms ease;\n}\n.deck-tazo-coin:hover {\n  transform: scale(1.05);\n  box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);\n}\n.deck-tazo-coin img {\n  width: 100%;\n  height: 100%;\n  object-fit: cover;\n}\n"}</style>
+
       <header className="decks-inspector-header">
         <div>
           <h2>Decks dos Personagens ({bundles.length})</h2>
