@@ -268,7 +268,19 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (!skill) return;
 
     const cardKey = sourceCardId ?? skill.id;
-    const infusionMultiplier = ceInfusionEnabled || activeAttacker.maxCe <= 0 ? 1 : 0.75;
+    const infusionTag = ceInfusionEnabled && activeAttacker.maxCe > 0 ? 'Infus?o EA: ON' : 'Infus?o EA: OFF (f?sico)';
+    void infusionTag;
+    const canUseCe = ceInfusionEnabled && activeAttacker.maxCe > 0;
+    const isBasicOrMartial =
+      (skill.ceCost ?? 0) <= 1 ||
+      /punho|golpe|marcial|soco|chute|arte/i.test(skill.name);
+    const effectiveCeCost = canUseCe
+      ? (skill.ceCost ?? 0)
+      : isBasicOrMartial
+        ? 0
+        : Math.max(1, (skill.ceCost ?? 1) - 1);
+    const infusionMultiplier = canUseCe ? 1.15 : isBasicOrMartial ? 0.8 : 0.65;
+    void effectiveCeCost;
     void infusionMultiplier;
     const currentCd = Math.max(cooldowns[activeAttacker.id]?.[cardKey] ?? 0, cooldowns[activeAttacker.id]?.[skill.id] ?? 0);
     if (currentCd > 0) {
