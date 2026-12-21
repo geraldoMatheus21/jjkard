@@ -1,0 +1,179 @@
+﻿.jjk-tcg-card {
+  --card-accent: #7ed957;
+  width: 220px;
+  min-height: 330px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #232428;
+  color: #f3f4f6;
+  border: 2px solid #2f3138;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  user-select: none;
+}
+
+.jjk-tcg-card[role="button"] {
+  cursor: pointer;
+}
+
+.jjk-tcg-card[role="button"]:hover:not(.is-disabled) {
+  transform: translateY(-6px);
+  border-color: var(--card-accent);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6);
+}
+
+.jjk-tcg-card.is-selected {
+  border-color: var(--card-accent);
+  box-shadow: 0 0 0 2px var(--card-accent), 0 14px 28px rgba(0, 0, 0, 0.65);
+}
+
+.jjk-tcg-card.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.jjk-tcg-art {
+  position: relative;
+  height: 158px;
+  background: radial-gradient(circle at 50% 35%, #5b4646 0%, #2b252c 72%, #1d1c21 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jjk-tcg-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.jjk-tcg-art-emblem {
+  font-size: 2.3rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+}
+
+.jjk-tcg-art-tag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  background: rgba(18, 19, 24, 0.78);
+  color: #e5e7eb;
+}
+
+.jjk-tcg-divider {
+  height: 5px;
+  width: 100%;
+  background: var(--card-accent);
+}
+
+.jjk-tcg-body {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  gap: 8px;
+  padding: 12px 12px 10px 10px;
+  background: #232428;
+}
+
+.jjk-tcg-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  margin-top: -26px;
+}
+
+.jjk-tcg-orb-main {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #232428;
+  border: 4px solid var(--card-accent);
+  color: var(--card-accent);
+  font-size: 1.15rem;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.jjk-tcg-orb-sub {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #1b1c20;
+  border: 2px solid var(--card-accent);
+  color: #e5e7eb;
+  font-size: 0.72rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.jjk-tcg-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.jjk-tcg-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.jjk-tcg-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0 7px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d1d5db;
+}
+
+.jjk-tcg-pips {
+  display: inline-flex;
+  gap: 2px;
+  color: #f3f4f6;
+}
+
+.jjk-tcg-sep {
+  opacity: 0.5;
+}
+
+.jjk-tcg-desc {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: #d1d5db;
+}
+
+.jjk-tcg-footer {
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 0.56rem;
+  letter-spacing: 0.05em;
+  color: #8e93a4;
+  text-transform: uppercase;
+}
