@@ -75,6 +75,8 @@ export interface BoardSlot {
 export interface PlayerProfile {
   id: string;
   username: string;
+  avatarUrl?: string;
+  profileAccent?: string;
   createdAt?: string;
   selectedTeamIds: string[];
   selectedDeckCardIds?: string[];

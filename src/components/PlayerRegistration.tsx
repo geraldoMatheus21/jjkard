@@ -1,4 +1,14 @@
-﻿import React, { useState } from 'react';
+import { fileToAvatarDataUrl } from '../utils/imageStorage';
+
+const loadSavedProfileSafe = () => {
+  try {
+    const raw = localStorage.getItem('jjk_profile') || localStorage.getItem('jjk-card-rpg:profile');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+ import React, { useState } from 'react';
 import type { CharacterCard, PlayerProfile } from '../types/jjk';
 import { INITIAL_ROSTER } from '../data/roster';
 import './PlayerRegistration.css';
@@ -41,6 +51,8 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
   onProfileReady,
 }) => {
   const [savedProfiles, setSavedProfiles] = useState<PlayerProfile[]>(() => loadSavedProfiles());
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => loadSavedProfileSafe()?.avatarUrl ?? '');
+  const [profileAccent, setProfileAccent] = useState<string>(() => loadSavedProfileSafe()?.profileAccent ?? '#7c9cff');
   const [mode, setMode] = useState<'login' | 'create'>(() =>
     loadSavedProfiles().length > 0 && !initialProfile ? 'login' : 'create'
   );
@@ -109,6 +121,12 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
     saveProfilesList(nextList, profile);
     setErrorMsg('');
     onProfileReady(profile);
+  };
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const compressed = await fileToAvatarDataUrl(file);
+    setAvatarUrl(compressed);
   };
 
   return (
@@ -208,7 +226,23 @@ export const PlayerRegistration: React.FC<PlayerRegistrationProps> = ({
 
           {errorMsg && <p className="auth-error">{errorMsg}</p>}
 
-          <button type="submit" className="auth-primary-btn">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '10px 0' }}>
+          <label style={{ fontSize: '0.88rem', fontWeight: 600 }}>
+            Foto de Perfil (opcional)
+            <input type="file" accept="image/*" onChange={handleAvatarUpload} style={{ display: 'block', marginTop: 4 }} />
+          </label>
+          {avatarUrl && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <img src={avatarUrl} alt="Pr?via do avatar" style={{ width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', border: `2px solid ${profileAccent}` }} />
+              <button type="button" onClick={() => setAvatarUrl('')}>Remover foto</button>
+            </div>
+          )}
+          <label style={{ fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+            Cor da moldura:
+            <input type="color" value={profileAccent} onChange={(e) => setProfileAccent(e.target.value)} />
+          </label>
+        </div>
+        <button type="submit" className="auth-primary-btn">
             Salvar e Ir para o Lobby
           </button>
         </form>

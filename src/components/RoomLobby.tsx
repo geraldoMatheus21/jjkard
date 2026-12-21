@@ -50,11 +50,28 @@ export const RoomLobby: React.FC<RoomLobbyProps> = ({
   return (
     <section className="lobby-root">
       <header className="lobby-header">
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {profile.avatarUrl ? (
+            <img
+              src={profile.avatarUrl}
+              alt={`Avatar de ${profile.username}`}
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: `2px solid ${profile.profileAccent || '#7c9cff'}`,
+              }}
+            />
+          ) : (
+            <div className="lobby-mode-pill">{profile.username.slice(0, 2).toUpperCase()}</div>
+          )}
+          <div>
           <h2>Lobby da Cortina</h2>
           <p className="lobby-subtitle">
             Feiticeiro conectado: <strong>{profile.username}</strong> · {profile.victories}V / {profile.defeats}D
           </p>
+          </div>
         </div>
         <button type="button" className="lobby-secondary-btn" onClick={onSwitchAccount}>
           Trocar / Editar Perfil
