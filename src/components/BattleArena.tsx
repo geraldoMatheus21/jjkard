@@ -268,6 +268,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     if (!skill) return;
 
     const cardKey = sourceCardId ?? skill.id;
+    const infusionMultiplier = ceInfusionEnabled || activeAttacker.maxCe <= 0 ? 1 : 0.75;
+    void infusionMultiplier;
     const currentCd = Math.max(cooldowns[activeAttacker.id]?.[cardKey] ?? 0, cooldowns[activeAttacker.id]?.[skill.id] ?? 0);
     if (currentCd > 0) {
       appendLogs([`⏳ ${skill.name} está em recarga (${currentCd} turno(s) restante(s)).`]);
