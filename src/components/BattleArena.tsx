@@ -650,25 +650,26 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                 <h3>Habilidades</h3>
                 <div className="arena-deck-cards-grid">
                   {expandedDeck.card.skills.map((skill, skillIndex) => {
-                    const technique = expandedSheet.techniques.find((card) => card.id === skill.id);
-                    const remaining = technique?.cooldownRemaining ?? 0;
-                    const canUse =
-                      expandedSheet.team === 'player' &&
-                      !battleOver &&
-                      expandedDeck.card.currentHp > 0 &&
-                      remaining === 0 &&
-                      expandedDeck.card.currentCe >= skill.ceCost;
-                    return (
                       const skillKey = `${expandedDeck.card.id}:${skill.id}`;
                       const skillCeEnabled = skillCeOverrides[skillKey] ?? ceInfusionEnabled;
-                      const showSkillCeToggle = expandedSheet.team === 'player' && isMartialOrPertinentSkill(skill, expandedDeck.card.maxCe);
-                      <div key={skill.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        {showSkillCeToggle && (
-                          <button type="button" className={`app-nav-btn ${skillCeEnabled ? 'is-active' : ''}`} onClick={(e) => { e.stopPropagation(); toggleSkillCeOverride(expandedDeck.card.id, skill.id); }}>
-                            EA Skill: {skillCeEnabled ? 'ON' : 'OFF'}
-                          </button>
-                        )}
-                      <JjkCard
+                      const showSkillCeToggle =
+                        expandedSheet.team === 'player' &&
+                        isMartialOrPertinentSkill(skill, expandedDeck.card.maxCe);
+                      return (
+                        <div key={skill.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {showSkillCeToggle && (
+                            <button
+                              type="button"
+                              className={`app-nav-btn ${skillCeEnabled ? 'is-active' : ''}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleSkillCeOverride(expandedDeck.card.id, skill.id);
+                              }}
+                            >
+                              EA Skill: {skillCeEnabled ? 'ON' : 'OFF'}
+                            </button>
+                          )}
+                          <JjkCard
                         title={skill.name}
                         categoryLabel={skill.isKokusenEligible ? 'KOKUSEN' : 'HABILIDADE'}
                         mainBadgeValue={skill.ceCost}
@@ -689,7 +690,9 @@ function isMartialOrPertinentSkill(skill: { name?: string; ceCost?: number }, ma
                           handleUseSkill(skillIndex, skill.id);
                         }}
                       />
-                      </div>);
+                        </div>
+                      );
+                    });
                   })}
                 </div>
               </div>
