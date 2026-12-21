@@ -159,13 +159,13 @@ export const JoinRoomScreen: React.FC<JoinRoomScreenProps> = ({ rooms, onJoinRoo
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRoomId) {
       setError('Selecione uma sala disponível.');
       return;
     }
-    const res = onJoinRoom(selectedRoomId, password);
+    const res = await onJoinRoom(selectedRoomId, password);
     if (!res.ok) {
       setError(res.error ?? 'Senha inválida.');
       return;
