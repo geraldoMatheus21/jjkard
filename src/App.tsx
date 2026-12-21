@@ -5,11 +5,12 @@ import { modeSlotCap } from './engine/battleRules';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { RosterPage } from './components/RosterPage';
 import { RoomLobby } from './components/RoomLobby';
+import { DecksInspector } from './components/DecksInspector';
 import { BattleArena } from './components/BattleArena';
 import { MatchHistoryPage, type MatchLogEntry } from './components/MatchHistoryPage';
 import './App.css';
 
-type ActiveTab = 'registration' | 'lobby' | 'roster' | 'arena' | 'history';
+type ActiveTab = 'registration' | 'lobby' | 'roster' | 'decks' | 'arena' | 'history';
 
 const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
 const HISTORY_KEY_PREFIX = 'JJK_CARD_RPG_MATCH_HISTORY_';
@@ -264,6 +265,7 @@ export const App: React.FC = () => {
             onBattleEnd={handleBattleEnd}
           />
         )}
+        {activeTab === 'decks' && <DecksInspector roster={INITIAL_ROSTER} />}
         {activeTab === 'history' && (
           <MatchHistoryPage
             profile={profile}
@@ -277,3 +279,4 @@ export const App: React.FC = () => {
 };
 
 export default App;
+
