@@ -74,7 +74,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 );
 
 interface CreateRoomScreenProps {
-  onCreateRoom: (input: { name: string; mode: BattleMode; password: string }) => { ok: boolean; error?: string };
+  onCreateRoom: (input: { name: string; mode: BattleMode; password: string }) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onBackHome: () => void;
 }
 
@@ -84,9 +84,9 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({ onCreateRoom
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = onCreateRoom({ name, mode, password });
+    const res = await onCreateRoom({ name, mode, password });
     if (!res.ok) {
       setError(res.error ?? 'Não foi possível criar a sala.');
       return;
@@ -150,7 +150,7 @@ export const CreateRoomScreen: React.FC<CreateRoomScreenProps> = ({ onCreateRoom
 
 interface JoinRoomScreenProps {
   rooms: GameRoom[];
-  onJoinRoom: (roomId: string, password: string) => { ok: boolean; error?: string };
+  onJoinRoom: (roomId: string, password: string) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
   onBackHome: () => void;
 }
 

@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useState } from 'react';
+﻿import { lazy, Suspense, useEffect, useState } from 'react';
 import type { BattleMode, CharacterCard, PlayerProfile } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
 import { PlayerRegistration } from './components/PlayerRegistration';
@@ -9,11 +9,20 @@ import {
   JoinRoomScreen,
 } from './components/PortalScreens';
 import {
-  createGameRoom,
-  joinGameRoom,
+  createGameRoomAsync,
+  fetchRoomsRemoteFirst,
+  joinGameRoomAsync,
   loadRooms,
   type GameRoom,
 } from './engine/roomStore';
+import {
+  fetchHistoryRemoteFirst,
+  readLocalHistory,
+  readLocalProfile,
+  recordMatchHistory,
+  syncPlayerProfile,
+  type MatchHistoryEntry,
+} from './engine/profileStore';
 import { dealRandomDecks } from './engine/deckBuilder';
 import { modeSlotCap } from './engine/battleRules';
 import './App.css';
@@ -36,42 +45,13 @@ type ActiveTab =
   | 'history'
   | 'about';
 
-interface MatchHistoryEntry {
-  id: string;
-  date: string;
-  mode: BattleMode;
-  roomName: string;
-  winner: 'player' | 'enemy';
-}
-
 interface FrozenMatchTeams {
   player: CharacterCard[];
   enemy: CharacterCard[];
 }
 
-const HISTORY_KEY_PREFIX = 'jjk_card_rpg_history_';
-const PROFILE_KEY = 'JJK_CARD_RPG_PLAYER_PROFILE';
-
-function readInitialProfile(): PlayerProfile | null {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    return raw ? (JSON.parse(raw) as PlayerProfile) : null;
-  } catch {
-    return null;
-  }
-}
-
-function readProfileHistory(profileId: string): MatchHistoryEntry[] {
-  try {
-    const raw = localStorage.getItem(`${HISTORY_KEY_PREFIX}${profileId}`);
-    return raw ? (JSON.parse(raw) as MatchHistoryEntry[]) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function App() {
-  const [profile, setProfile] = useState<PlayerProfile | null>(() => readInitialProfile());
+  const [profile, setProfile] = useState<PlayerProfile | null>(() => readLocalProfile());
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [rooms, setRooms] = useState<GameRoom[]>(() => loadRooms());
   const [activeRoom, setActiveRoom] = useState<GameRoom | null>(null);
@@ -79,9 +59,30 @@ export function App() {
   const [matchSessionId, setMatchSessionId] = useState(0);
   const [matchTeams, setMatchTeams] = useState<FrozenMatchTeams | null>(null);
   const [history, setHistory] = useState<MatchHistoryEntry[]>(() => {
-    const initial = readInitialProfile();
-    return initial ? readProfileHistory(initial.id) : [];
+    const initial = readLocalProfile();
+    return initial ? readLocalHistory(initial.id) : [];
   });
+
+  useEffect(() => {
+    if (!profile) return;
+    let cancelled = false;
+
+    void (async () => {
+      const [syncedProfile, remoteRooms, remoteHistory] = await Promise.all([
+        syncPlayerProfile(profile),
+        fetchRoomsRemoteFirst(),
+        fetchHistoryRemoteFirst(profile.id),
+      ]);
+      if (cancelled) return;
+      setProfile(syncedProfile);
+      setRooms(remoteRooms);
+      setHistory(remoteHistory);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.id]);
 
   if (!profile) {
     return (
@@ -89,7 +90,7 @@ export function App() {
         <PlayerRegistration
           onProfileReady={(p) => {
             setProfile(p);
-            setHistory(readProfileHistory(p.id));
+            setHistory(readLocalHistory(p.id));
             setActiveTab('home');
           }}
         />
@@ -108,8 +109,8 @@ export function App() {
     setActiveTab('home');
   };
 
-  const handleCreateRoom = (input: { name: string; mode: BattleMode; password: string }) => {
-    const res = createGameRoom({
+  const handleCreateRoom = async (input: { name: string; mode: BattleMode; password: string }) => {
+    const res = await createGameRoomAsync({
       ...input,
       ownerUsername: profile.username,
     });
@@ -123,8 +124,8 @@ export function App() {
     return { ok: true };
   };
 
-  const handleJoinRoom = (roomId: string, password: string) => {
-    const res = joinGameRoom(roomId, password, profile.username);
+  const handleJoinRoom = async (roomId: string, password: string) => {
+    const res = await joinGameRoomAsync(roomId, password, profile.username);
     if (!res.ok) {
       return { ok: false, error: res.error };
     }
@@ -166,18 +167,18 @@ export function App() {
       defeats: profile.defeats + (winner === 'enemy' ? 1 : 0),
     };
     setProfile(updatedProfile);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(updatedProfile));
+    void syncPlayerProfile(updatedProfile);
 
-    const entry: MatchHistoryEntry = {
-      id: `match-${Date.now()}`,
-      date: new Date().toLocaleString('pt-BR'),
-      mode: battleMode,
+    void recordMatchHistory({
+      profileId: profile.id,
+      roomId: activeRoom?.id ?? null,
       roomName: activeRoom?.name ?? 'Partida Rápida',
+      mode: battleMode,
       winner,
-    };
-    const nextHistory = [entry, ...history];
-    setHistory(nextHistory);
-    localStorage.setItem(`${HISTORY_KEY_PREFIX}${profile.id}`, JSON.stringify(nextHistory));
+      currentHistory: history,
+    }).then((nextHistory) => {
+      setHistory(nextHistory);
+    });
   };
 
   return (
@@ -235,7 +236,10 @@ export function App() {
           activeRoom={activeRoom}
           roomsCount={rooms.length}
           onGoCreateRoom={() => setActiveTab('create-room')}
-          onGoJoinRoom={() => setActiveTab('join-room')}
+          onGoJoinRoom={() => {
+            void fetchRoomsRemoteFirst().then(setRooms);
+            setActiveTab('join-room');
+          }}
           onGoDecks={() => setActiveTab('decks')}
           onGoAbout={() => setActiveTab('about')}
           onOpenLobby={() => setActiveTab('lobby')}
@@ -284,7 +288,7 @@ export function App() {
                   : profile.selectedTeamIds;
               const nextProfile = { ...profile, selectedTeamIds: nextIds };
               setProfile(nextProfile);
-              localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
+              void syncPlayerProfile(nextProfile);
             }}
             onProceedToArena={() => startBattle(battleMode)}
           />
