@@ -11,6 +11,9 @@ import {
   modeSlotCap,
   processTurnEnd,
 } from '../engine/battleRules';
+import { createInitialDeckState, drawFromDeck, consumeCardFromHand } from '../engine/deckBuilder';
+import type { DeckActionCard } from '../types/jjk';
+import { JjkCard } from './JjkCard';
 import './BattleArena.css';
 
 interface BattleArenaProps {
@@ -61,6 +64,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   const slotCap = modeSlotCap(battleMode);
 
   const [turn, setTurn] = useState(1);
+  const [deckState, setDeckState] = useState(() => createInitialDeckState(playerInitialTeam, 4));
   const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam));
   const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam));
   const [benchQueue, setBenchQueue] = useState<CharacterCard[]>(() =>
@@ -267,6 +271,49 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
     evaluateOutcome(nextPlayerSlots, nextEnemySlots);
   };
 
+  const handleDiscardCard = (cardIndex: number) => {
+    const targetCard = deckState.hand[cardIndex];
+    if (!targetCard) return;
+    const afterDiscard = consumeCardFromHand(deckState, String(cardIndex));
+    const drawn = drawFromDeck(afterDiscard, 1);
+    setDeckState(drawn.state);
+    setLogs((prev) => [
+      `Carta descartada: ${targetCard.name} (+1 carta comprada)${drawn.recycled ? ' [Baralho reciclado]' : ''}.`,
+      ...prev,
+    ]);
+  };
+
+  const handlePlayHandCard = (cardIndex: number, card: DeckActionCard) => {
+    const owner = playerSlots
+      .map((s) => s.occupant)
+      .filter((c): c is NonNullable<typeof c> => Boolean(c))
+      .find((c) => c.id === card.ownerId && c.currentHp > 0);
+
+    if (!owner) {
+      setLogs((prev) => [`${card.ownerName} precisa estar ativo no tabuleiro para usar ${card.name}.`, ...prev]);
+      return;
+    }
+
+    if (owner.currentCe < card.ceCost) {
+      setLogs((prev) => [`EA insuficiente para ${card.name} (${owner.currentCe}/${card.ceCost}).`, ...prev]);
+      return;
+    }
+
+    const afterConsume = consumeCardFromHand(deckState, String(cardIndex));
+    const drawn = drawFromDeck(afterConsume, 1);
+    setDeckState(drawn.state);
+    if (typeof handleUseSkill === 'function') {
+      const ownerSlotIdx = playerSlots.findIndex((slot) => slot.occupant?.id === owner.id);
+      if (ownerSlotIdx !== -1) {
+        setSelectedAttackerIndex(ownerSlotIdx);
+      }
+      const skillIdx = owner.skills.findIndex(
+        (sk) => sk.id === card.id || card.id.endsWith(`__${sk.id}`) || sk.name === card.name
+      );
+      handleUseSkill(skillIdx >= 0 ? skillIdx : 0);
+    }
+  };
+
   return (
     <section className="arena-root">
       <header className="arena-topbar">
@@ -468,18 +515,50 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           )}
         </div>
 
-        <div className="arena-skills-row">
-          {activeAttacker?.skills.map((skill, idx) => (
-            <button
-              key={skill.id}
-              type="button"
-              disabled={Boolean(battleOver) || activeAttacker.currentCe < skill.ceCost}
-              onClick={() => handleUseSkill(idx)}
-            >
-              {skill.name} · {skill.ceCost} EA · {skill.damage} Dano
-            </button>
-          ))}
+        
+      <section className="arena-hand-panel">
+        <div className="arena-hand-header">
+          <h3>M?o de T?cnicas ({deckState.hand.length})</h3>
+          <div className="arena-hand-stats">
+            <span>Compra: {deckState.drawPile.length}</span>
+            <span>Descarte: {deckState.discardPile.length}</span>
+          </div>
         </div>
+        <div className="arena-hand-grid">
+          {deckState.hand.map((card, idx) => {
+            const activeOwner = playerSlots
+              .map((s) => s.occupant)
+              .find((c) => c && c.id === card.ownerId && c.currentHp > 0);
+            const canCast = Boolean(activeOwner && activeOwner.currentCe >= card.ceCost);
+
+            return (
+              <div key={`${card.id}-${idx}`} className="arena-hand-card-wrap">
+                <JjkCard
+                  title={card.name}
+                  categoryLabel="T?CNICA"
+                  mainBadgeValue={card.ceCost}
+                  subBadgeTop={card.damage}
+                  subBadgeBottom={card.heal ?? 0}
+                  description={card.description}
+                  footerCode={`${card.ownerName} ? ${activeOwner ? 'EM CAMPO' : 'FORA DE CAMPO'}`}
+                  accentColor={card.accentColor}
+                  imageUrl={card.imageUrl}
+                  artInitials={card.name.slice(0, 2).toUpperCase()}
+                  artSubtitle={card.ownerName}
+                  disabled={!canCast}
+                  onClick={() => handlePlayHandCard(idx, card)}
+                />
+                <div className="arena-hand-card-actions">
+                  <button type="button" onClick={() => handleDiscardCard(idx)}>
+                    Descartar (+1)
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       </section>
 
       <section className="arena-log-panel">

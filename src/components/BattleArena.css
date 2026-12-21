@@ -198,3 +198,45 @@
   font-size: 0.86rem;
   color: #d6dcef;
 }
+
+.arena-hand-panel {
+  padding: 14px;
+  background: #161a24;
+  border: 1px solid #272d3d;
+  border-radius: 10px;
+}
+
+.arena-hand-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.arena-hand-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: #cfd6ea;
+}
+
+.arena-hand-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.arena-hand-card-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.arena-hand-card-actions {
+  display: flex;
+  gap: 6px;
+}
