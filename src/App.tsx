@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from 'react';
 import type { PlayerProfile, CharacterCard, BattleMode } from './types/jjk';
 import { INITIAL_ROSTER } from './data/roster';
+import { modeSlotCap } from './engine/battleRules';
 import { PlayerRegistration } from './components/PlayerRegistration';
 import { RosterPage } from './components/RosterPage';
 import { BattleArena } from './components/BattleArena';
@@ -44,9 +45,21 @@ export const App: React.FC = () => {
     setProfile(next);
   };
 
+  const handleSelectRoomMode = (mode: BattleMode) => {
+    setBattleMode(mode);
+    if (!profile) return;
+    const cap = modeSlotCap(mode);
+    if (profile.selectedTeamIds.length > cap) {
+      persistProfile({
+        ...profile,
+        selectedTeamIds: profile.selectedTeamIds.slice(0, cap),
+      });
+    }
+  };
+
   const handleToggleCharacter = (id: string) => {
     if (!profile) return;
-    const maxSlots = battleMode === '1v1' ? 1 : 2;
+    const maxSlots = modeSlotCap(battleMode);
     const exists = profile.selectedTeamIds.includes(id);
     const nextIds = exists
       ? profile.selectedTeamIds.filter((item) => item !== id)
@@ -61,7 +74,7 @@ export const App: React.FC = () => {
     if (!profile) return;
     setBattleMode(mode);
 
-    const teamCount = mode === '1v1' ? 1 : 2;
+    const teamCount = modeSlotCap(mode);
     const baseIds = profile.selectedTeamIds.length > 0
       ? profile.selectedTeamIds
       : [INITIAL_ROSTER[0].id];
@@ -71,7 +84,13 @@ export const App: React.FC = () => {
       return structuredClone(found);
     });
 
-    const enemyCandidates = mode === '1v1' ? ['mahito'] : ['choso', 'eso'];
+    const enemyCandidates =
+      mode === '1v1'
+        ? ['mahito']
+        : mode === '2v2'
+          ? ['choso', 'eso']
+          : ['mahito', 'choso', 'eso', 'kechizu', 'hanami'];
+
     const eCards: CharacterCard[] = enemyCandidates.map((id) => {
       const found = INITIAL_ROSTER.find((c) => c.id === id) || INITIAL_ROSTER[2];
       return structuredClone(found);
@@ -123,6 +142,8 @@ export const App: React.FC = () => {
     );
   }
 
+  const slotCap = modeSlotCap(battleMode);
+
   return (
     <div className="app-container">
       <header className="app-header">
@@ -135,8 +156,22 @@ export const App: React.FC = () => {
         <div className="app-header-actions">
           {!inBattle ? (
             <>
-              <button onClick={() => startBattle('1v1')} className="app-btn-mode-1v1">Entrar 1v1</button>
-              <button onClick={() => startBattle('2v2')} className="app-btn-mode-2v2">Entrar 2v2</button>
+              <label className="app-profile-info" htmlFor="room-mode-select">
+                Modo da sala:
+              </label>
+              <select
+                id="room-mode-select"
+                className="arena-enemy-select"
+                value={battleMode}
+                onChange={(e) => handleSelectRoomMode(e.target.value as BattleMode)}
+              >
+                <option value="1v1">1v1</option>
+                <option value="2v2">2v2</option>
+                <option value="5v5">5v5</option>
+              </select>
+              <button onClick={() => startBattle(battleMode)} className="app-btn-mode-1v1">
+                Abrir {battleMode}
+              </button>
             </>
           ) : (
             <button
@@ -165,7 +200,7 @@ export const App: React.FC = () => {
           className={`app-nav-btn ${activeTab === 'roster' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('roster')}
         >
-          Elenco ({profile.selectedTeamIds.length}/{battleMode === '1v1' ? 1 : 2})
+          Elenco ({profile.selectedTeamIds.length}/{slotCap})
         </button>
         <button
           type="button"
@@ -196,7 +231,7 @@ export const App: React.FC = () => {
         {activeTab === 'roster' && (
           <RosterPage
             selectedIds={profile.selectedTeamIds}
-            maxSlots={battleMode === '1v1' ? 1 : 2}
+            maxSlots={slotCap}
             onToggleCharacter={handleToggleCharacter}
             onProceedToArena={() => startBattle(battleMode)}
           />
