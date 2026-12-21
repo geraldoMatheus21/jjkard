@@ -4,7 +4,6 @@ import type { PvpBroadcastEvent } from '../engine/roomRealtime';
 import {
   activateUtahimeRitual,
   checkChosoGriefAscension,
-  createEmptyBoardSlots,
   equipItemToCharacter,
   executeAttack,
   pickAiAction,
@@ -35,16 +34,16 @@ interface BattleArenaProps {
   pvpEvents?: PvpBroadcastEvent[];
 }
 
-function buildSlotsFromTeam(team: CharacterCard[]): BoardSlot[] {
-  const slots = createEmptyBoardSlots();
-  team.slice(0, 5).forEach((card, idx) => {
-    slots[idx] = {
+function buildSlotsFromTeam(team: CharacterCard[], cap: number): BoardSlot[] {
+  const count = Math.max(1, Math.min(5, cap));
+  return Array.from({ length: count }, (_, idx) => {
+    const card = team[idx];
+    return {
       index: idx as 0 | 1 | 2 | 3 | 4,
-      occupant: card.currentHp > 0 ? structuredClone(card) : null,
+      occupant: card && card.currentHp > 0 ? structuredClone(card) : null,
       deployedAtTurn: 1,
     };
   });
-  return slots;
 }
 
 function extractLivingCards(slots: BoardSlot[]): CharacterCard[] {
@@ -86,8 +85,8 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
 
   const [turn, setTurn] = useState(1);
   const [deckState, setDeckState] = useState(() => createInitialDeckState(playerInitialTeam, 4));
-  const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam));
-  const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam));
+  const [playerSlots, setPlayerSlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(playerInitialTeam, slotCap));
+  const [enemySlots, setEnemySlots] = useState<BoardSlot[]>(() => buildSlotsFromTeam(enemyInitialTeam, slotCap));
   const [defeatedIds, setDefeatedIds] = useState<string[]>(() =>
     [...playerInitialTeam, ...enemyInitialTeam]
       .filter((c) => c.currentHp <= 0)
@@ -99,10 +98,12 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
   );
 
   const [benchQueue, setBenchQueue] = useState<CharacterCard[]>(() =>
-    playerInitialTeam
-      .slice(slotCap)
-      .filter((c) => c.currentHp > 0)
-      .map((c) => structuredClone(c))
+    battleMode === '1v1'
+      ? []
+      : playerInitialTeam
+          .slice(slotCap)
+          .filter((c) => c.currentHp > 0)
+          .map((c) => structuredClone(c))
   );
   const [inventory, setInventory] = useState<BoardItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string>('');
@@ -576,7 +577,7 @@ export const BattleArena: React.FC<BattleArenaProps> = ({
           <div className="arena-slots-grid">
             {playerSlots.map((slot) => {
               const card = slot.occupant;
-              const isLockedByMode = slot.index >= slotCap;
+              const isLockedByMode = false;
               return (
                 <div
                   key={slot.index}
